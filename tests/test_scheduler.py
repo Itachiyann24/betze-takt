@@ -1,7 +1,7 @@
 """Unit tests for the slot logic. Run: python3 -m unittest discover -s tests -v"""
 import unittest
 
-from backend.scheduler import SEATS_PER_SHUTTLE, State
+from backend.scheduler import KANT_DETOUR_MIN, SEATS_PER_SHUTTLE, STOPS, State
 
 NOW = 17 * 60  # 17:00, final whistle
 
@@ -54,6 +54,43 @@ class SchedulerTest(unittest.TestCase):
         d = self.s.dashboard()
         self.assertEqual([x for x in d["stops"] if x["id"] == "B"][0]["level"], "red")
         self.assertTrue(d["recommendations"])
+
+    def test_long_queue_sends_fans_to_another_stop(self):
+        self.s.set_count("C", waiting=600)
+        self.assertNotEqual(self.s.assign_slot(now=NOW)["stop"], "C")
+
+    def test_priority_fans_skip_the_queue(self):
+        self.s.set_count("A", waiting=600)
+        self.s.set_count("C", waiting=600)
+        r = self.s.assign_slot(reduced_mobility=True, now=NOW)
+        self.assertEqual(r["departure"], "17:00")
+
+    def test_train_after_midnight_is_ok(self):
+        r = self.s.assign_slot(train_time="00:15", now=23 * 60)
+        self.assertEqual(r["status"], "train_ok")
+
+    def test_invalid_train_time_is_ignored(self):
+        r = self.s.assign_slot(train_time="25:99", now=NOW)
+        self.assertEqual(r["status"], "now")
+
+    def test_kantstrasse_closed_adds_detour(self):
+        normal = self.s.travel_time("A")
+        self.s.kantstrasse_closed = True
+        self.assertEqual(self.s.travel_time("A"), normal + KANT_DETOUR_MIN)
+        self.assertEqual(self.s.travel_time("C"), STOPS["C"]["travel"])  # C avoids Kantstrasse
+
+    def test_group_gets_one_shared_departure(self):
+        r = self.s.assign_slot(group_size=12, now=NOW)
+        self.assertEqual(r["group_size"], 12)
+        normal, _ = self.s.booked[(r["stop"], NOW)]
+        self.assertEqual(normal, 12)
+
+    def test_priority_seats_are_kept_free_for_priority_fans(self):
+        for _ in range(100):
+            self.s.assign_slot(group_size=4, now=NOW)
+        r = self.s.assign_slot(train_time="17:45", now=NOW)
+        self.assertEqual(r["departure"], "17:00")
+        self.assertEqual(r["status"], "train_ok")
 
 
 if __name__ == "__main__":
