@@ -81,6 +81,13 @@
   .tile svg { width:100%; height:42px; display:block; margin-top:4px; }
   .tile .meta { font-size:12px; color:var(--soft); margin-top:4px; }
   .tile .meta .detour { color:var(--warning); font-weight:700; }
+  .tile .booked { font-size:12px; margin-top:6px; color:var(--text); }
+  .tile .booked b { color:#86b6ef; }
+  .feed { list-style:none; margin:0; padding:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:8px; }
+  .feed li { background:#170A0A; border:1px solid var(--line); border-left:4px solid var(--s1); padding:8px 10px; font-size:13px; animation: slidein .4s ease; }
+  .feed li.k-stay { border-left-color:var(--s2); } .feed li.k-priority { border-left-color:var(--s3); } .feed li.k-walk { border-left-color:var(--s4); }
+  .feed li.k-warn { border-left-color:var(--critical); }
+  .feed li b { font-size:14px; } .feed li small { display:block; color:var(--soft); margin-top:2px; }
   .badge { display:inline-block; font-size:11px; font-weight:800; padding:2px 7px; text-transform:uppercase; letter-spacing:.5px; color:#fff; white-space:nowrap; }
   .badge.green { background:var(--good); } .badge.orange { background:var(--warning); color:var(--ink); } .badge.red { background:var(--critical); } .badge.closed { background:var(--closed); }
   .badge::before { margin-right:4px; }
@@ -100,9 +107,26 @@
   .demo { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; align-items:center; font-size:13px; color:var(--soft); }
   .demo select, .demo input { background:var(--bg); color:var(--text); border:1px solid var(--line); padding:6px; }
   .demo button { padding:7px 12px; border:2px solid var(--red-bright); background:var(--red-bright); color:#fff; font-weight:800; text-transform:uppercase; font-size:12px; }
-  .keybox { display:flex; gap:8px; margin-top:8px; }
-  .keybox input { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--line); padding:8px; }
-  .keybox button { padding:8px 12px; border:2px solid var(--text); background:transparent; color:var(--text); font-weight:800; }
+  /* login */
+  body.locked main, body.locked #userbox, body.locked #clock, body.locked #updated { display:none; }
+  body:not(.locked) #login { display:none; }
+  #login { min-height:70vh; display:flex; align-items:center; justify-content:center; padding:20px 16px 40px; }
+  .loginbox { width:100%; max-width:380px; background: var(--noise), var(--paper); color:var(--ink); padding:26px 22px 22px;
+              box-shadow: 6px 6px 0 var(--red); position:relative; animation: slidein .4s ease; }
+  .loginbox::before { content:""; position:absolute; top:-9px; left:50%; width:84px; height:18px; margin-left:-42px; background:rgba(181,18,27,.9); transform:rotate(-3deg); }
+  .loginbox h2 { color:var(--ink); font-size:28px; }
+  .loginbox p { font-size:14px; color:#4A4440; margin:10px 0 4px; }
+  .loginbox label { display:block; font-weight:700; font-size:14px; margin:14px 0 5px; }
+  .loginbox input { width:100%; font-size:17px; padding:11px; border:2px solid var(--ink); background:#fff; color:var(--ink); }
+  .loginbox input:focus { outline:3px solid var(--red); outline-offset:1px; }
+  .loginbox button { width:100%; margin-top:18px; padding:14px; border:0; background:var(--ink); color:#fff; font-family:var(--display);
+                     font-size:22px; letter-spacing:1px; text-transform:uppercase; box-shadow:4px 4px 0 var(--red); }
+  .loginbox button:disabled { opacity:.6; cursor:wait; }
+  .loginerr { background:var(--ink); color:#fff; padding:9px 11px; font-size:14px; font-weight:600; border-left:5px solid var(--red); margin-top:14px; }
+  .loginhint { font-size:13px; color:#4A4440; margin-top:14px; }
+  .loginhint code { background:#fff; padding:1px 4px; }
+  #userbox { display:flex; align-items:center; gap:8px; font-size:13px; }
+  #userbox button { background:transparent; color:#fff; border:2px solid #fff; padding:4px 10px; font-weight:800; font-size:12px; text-transform:uppercase; }
   .log { list-style:none; margin:10px 0 0; padding:0; font-size:12px; color:var(--soft); max-height:130px; overflow:auto; }
   .log li { padding:3px 0; border-bottom:1px dashed var(--line); }
   button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #fff; outline-offset:2px; }
@@ -120,7 +144,7 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
-<body>
+<body class="locked">
 <header>
   <div>
     <h1>Betze-Takt <small data-t="subtitle">Lagebild · Polizei · Stadt · SWK</small></h1>
@@ -131,8 +155,23 @@
       <button id="l-de" class="on" onclick="setLang('de')">DE</button><button id="l-en" onclick="setLang('en')">EN</button>
     </div>
     <span id="updated"></span>
+    <div id="userbox"><span id="username"></span><button onclick="logout()" data-t="logout">Abmelden</button></div>
   </div>
 </header>
+
+<section id="login">
+  <form class="loginbox" id="loginform" autocomplete="on">
+    <h2 data-t="login_title">Admin-Anmeldung</h2>
+    <p data-t="login_sub">Lagebild und Steuerung für Polizei, Stadt und SWK.</p>
+    <label for="lg-user" data-t="login_user">Benutzername</label>
+    <input id="lg-user" name="username" autocomplete="username" required maxlength="40">
+    <label for="lg-pass" data-t="login_pass">Passwort</label>
+    <input id="lg-pass" name="password" type="password" autocomplete="current-password" required maxlength="200">
+    <button type="submit" id="lg-btn" data-t="login_btn">Anmelden</button>
+    <div class="loginerr hide" id="lg-err" role="alert"></div>
+    <div class="loginhint hide" id="lg-hint"></div>
+  </form>
+</section>
 
 <main>
   <div class="span-12 kpis">
@@ -171,12 +210,14 @@
     <div class="chartbox short"><canvas id="ch-slots" aria-label="Bar chart"></canvas></div>
   </div>
 
+  <div class="card span-12">
+    <h2 data-t="h_feed">Live: Anfragen der Fans</h2>
+    <p class="sub" data-t="sub_feed">Jede Abfahrt, die ein Fan auf seinem Handy bekommt, erscheint hier sofort (anonym).</p>
+    <ul class="feed" id="feed"></ul>
+  </div>
+
   <div class="card span-12" id="police-card">
     <h2 data-t="h_police">Polizei-Steuerung</h2>
-    <div id="keyarea" class="hide">
-      <p class="sub" data-t="key_needed">Geschützt. Polizei-Schlüssel eingeben (oder den Polizei-QR-Code scannen).</p>
-      <div class="keybox"><input id="keyinput" type="password" autocomplete="off" aria-label="Key"><button onclick="saveKey()">OK</button></div>
-    </div>
     <div id="controls">
       <div class="toggle"><span data-t="t_kant">Kantstraße gesperrt</span> <button id="t-kant" onclick="toggle('kantstrasse_closed')"></button></div>
       <div class="toggle"><span data-t="t_lane">Busspur für Shuttles (Polizei / Stadt)</span> <button id="t-lane" onclick="toggle('bus_lane')"></button></div>
@@ -202,7 +243,15 @@ const T = {
         table:"Daten als Tabelle", h_reco:"Empfehlungen", h_stops:"Haltestellen",
         sub_stops:"Wartende pro Haltestelle seit Abpfiff (gleiche Skala für alle Kacheln).",
         h_map:"Karte", h_slots:"Vergebene Abfahrten", sub_slots:"Fans pro 5 Minuten nach Art der Abfahrt.",
-        h_police:"Polizei-Steuerung", key_needed:"Geschützt. Polizei-Schlüssel eingeben (oder den Polizei-QR-Code scannen).",
+        h_feed:"Live: Anfragen der Fans", sub_feed:"Jede Abfahrt, die ein Fan auf seinem Handy bekommt, erscheint hier sofort (anonym).",
+        feed_none:"Noch keine Anfragen. QR-Code scannen und eine Abfahrt holen.", booked:"gebucht", next_dep:"nächste Abfahrt",
+        st_now:"Jetzt", st_stay:"Bleib-Bonus", st_walk:"Zu Fuß", st_priority:"Eingeschr. Mobilität", st_train_ok:"Zug (rechtzeitig)",
+        st_train_risk:"Zug (knapp!)", st_full:"Alles voll", st_info_only:"Nur Info", fans_n:"{n} Pers.", dep:"Abfahrt",
+        h_police:"Polizei-Steuerung", login_title:"Admin-Anmeldung", login_sub:"Lagebild und Steuerung für Polizei, Stadt und SWK.", login_user:"Benutzername", login_pass:"Passwort",
+        login_btn:"Anmelden", logout:"Abmelden", logged_as:"Angemeldet: {u}", login_bad:"Benutzername oder Passwort falsch.",
+        login_many:"Zu viele Versuche. Bitte in 5 Minuten erneut versuchen.", login_net:"Keine Verbindung zum Server.",
+        no_admin:"Noch kein Admin angelegt. Auf dem Server: <code>python -m tools.admin add &lt;name&gt;</code>",
+        session_over:"Sitzung abgelaufen – bitte neu anmelden.", by:"von",
         t_kant:"Kantstraße gesperrt", t_lane:"Busspur für Shuttles (Polizei / Stadt)", t_info:"Nur-Info-Modus (keine Abfahrten vergeben)", t_stops:"Haltestelle sperren / öffnen:",
         demo:"Demo neu starten, Tempo:", reset:"Neustart", confirm_reset:"Demo wirklich neu starten? Die Live-Daten beginnen von vorn.",
         yes:"Ja", no:"Nein", live:"Heute live", ref:"Ohne Betze-Takt (Simulation)", fc:"Mit Betze-Takt (Simulation)",
@@ -215,7 +264,7 @@ const T = {
         none:"Alles ruhig – keine Maßnahme nötig.",
         clock:"Minute {m}", clock_info:"Uhr {c} · Abpfiff {w} · Tempo x{s}",
         updated:"Aktualisiert {t}", lost:"⚠ Verbindung verloren – neuer Versuch in 3 s", connecting:"Verbinde…",
-        post_err:"Befehl nicht gesendet. Verbindung oder Schlüssel prüfen.", key_bad:"Schlüssel falsch.",
+        post_err:"Befehl nicht gesendet. Bitte Verbindung prüfen.",
         ev_kantstrasse_closed:"Kantstraße gesperrt: {v}", ev_bus_lane:"Busspur: {v}", ev_info_only:"Nur-Info-Modus: {v}", ev_close_stop:"Haltestelle {v} gesperrt", ev_open_stop:"Haltestelle {v} geöffnet",
         True:"ja", False:"nein", locale:"de-DE" },
   en: { subtitle:"Live view · Police · City · SWK", k_wait:"Fans waiting", k_avg:"Avg wait (weighted)",
@@ -224,7 +273,15 @@ const T = {
         table:"Data as a table", h_reco:"Recommendations", h_stops:"Stops",
         sub_stops:"People waiting per stop since the final whistle (same scale on every tile).",
         h_map:"Map", h_slots:"Departures handed out", sub_slots:"Fans per 5 minutes by type of departure.",
-        h_police:"Police controls", key_needed:"Protected. Enter the police key (or scan the police QR code).",
+        h_feed:"Live: fan requests", sub_feed:"Every departure a fan gets on their phone shows up here at once (anonymous).",
+        feed_none:"No requests yet. Scan the QR code and get a departure.", booked:"booked", next_dep:"next departure",
+        st_now:"Now", st_stay:"Stay bonus", st_walk:"On foot", st_priority:"Reduced mobility", st_train_ok:"Train (in time)",
+        st_train_risk:"Train (tight!)", st_full:"All full", st_info_only:"Info only", fans_n:"{n} ppl", dep:"departure",
+        h_police:"Police controls", login_title:"Admin login", login_sub:"Live view and controls for police, city and SWK.", login_user:"Username", login_pass:"Password",
+        login_btn:"Log in", logout:"Log out", logged_as:"Logged in: {u}", login_bad:"Wrong username or password.",
+        login_many:"Too many attempts. Please try again in 5 minutes.", login_net:"No connection to the server.",
+        no_admin:"No admin yet. On the server: <code>python -m tools.admin add &lt;name&gt;</code>",
+        session_over:"Session expired – please log in again.", by:"by",
         t_kant:"Kantstraße closed", t_lane:"Reserved shuttle lane (police / city)", t_info:"Information-only mode (no departures handed out)", t_stops:"Close / open a stop:",
         demo:"Restart demo, speed:", reset:"Restart", confirm_reset:"Really restart the demo? Live data starts over.",
         yes:"Yes", no:"No", live:"Today live", ref:"Without Betze-Takt (simulation)", fc:"With Betze-Takt (simulation)",
@@ -237,7 +294,7 @@ const T = {
         none:"All calm – no action needed.",
         clock:"Minute {m}", clock_info:"Time {c} · final whistle {w} · speed x{s}",
         updated:"Updated {t}", lost:"⚠ Connection lost – retrying in 3 s", connecting:"Connecting…",
-        post_err:"Command not sent. Check the connection or the key.", key_bad:"Wrong key.",
+        post_err:"Command not sent. Please check the connection.",
         ev_kantstrasse_closed:"Kantstraße closed: {v}", ev_bus_lane:"Shuttle lane: {v}", ev_info_only:"Information-only mode: {v}", ev_close_stop:"Stop {v} closed", ev_open_stop:"Stop {v} opened",
         True:"yes", False:"no", locale:"en-GB" }
 };
@@ -246,10 +303,7 @@ const S = { s1:"#3987e5", s2:"#d95926", s3:"#199e70", s4:"#c98500", grid:"#3A1C1
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let lang = "de", police = {}, dash = null, hist = null, online = null, lastTime = null, chTotal = null, chSlots = null;
-let policeKey = "";
-try { policeKey = sessionStorage.getItem("betze-police-key") || ""; } catch (e) {}
-const hk = new URLSearchParams(location.hash.slice(1)).get("key");
-if (hk) { policeKey = hk; try { sessionStorage.setItem("betze-police-key", hk); } catch (e) {} history.replaceState(null, "", location.pathname); }
+let me = { logged_in: false };
 
 function $(id) { return document.getElementById(id); }
 function tr(key, vars = {}) { return (T[lang][key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
@@ -264,6 +318,8 @@ function setLang(l) {
   $("l-en").classList.toggle("on", l === "en");
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[l][e.dataset.t]; });
   document.title = "Betze-Takt · " + (l === "de" ? "Lagebild" : "Live view");
+  $("lg-hint").innerHTML = T[l].no_admin;
+  if (me.logged_in) $("username").textContent = tr("logged_as", { u: me.username });
   if (chTotal) { chTotal.destroy(); chTotal = null; }
   if (chSlots) { chSlots.destroy(); chSlots = null; }
   renderAll();
@@ -369,6 +425,7 @@ function renderTiles() {
       ${sparkline(series[s.id], max, LEVEL_COLOR[s.level] === LEVEL_COLOR.closed ? S.tick : S.s1)}
       <div class="meta"><span class="${s.detour ? "detour" : ""}">${esc(T[lang].travel)} ${s.travel_min} min${s.detour ? " (" + esc(T[lang].detour) + ")" : ""}</span>
         · ${fmt(s.capacity_per_hour)}${T[lang].per_h} · ${s.reports} ${esc(T[lang].reports)}</div>
+      ${s.booked ? `<div class="booked">🎫 <b>${fmt(s.booked)}</b> ${esc(T[lang].booked)}${s.next_departure ? ` · ${esc(T[lang].next_dep)} ${s.next_departure}` : ""}</div>` : ""}
     </div>`).join("");
 }
 
@@ -415,7 +472,7 @@ function renderPolice() {
     return `<button class="${closed ? "on" : ""}" title="${esc(s.name)}" aria-pressed="${closed}" onclick="toggleStop('${s.id}', ${closed})">${s.id}</button>`;
   }).join("");
   $("log").innerHTML = (hist ? hist.events : []).slice().reverse().map(e =>
-    `<li>${esc(T[lang].minute)} ${Math.round(e.minute)} · ${esc(tr("ev_" + e.action, { v: tr(e.value) }))}</li>`).join("");
+    `<li>${esc(T[lang].minute)} ${Math.round(e.minute)} · ${esc(tr("ev_" + e.action, { v: tr(e.value) }))}${e.admin ? ` · ${esc(T[lang].by)} ${esc(e.admin)}` : ""}</li>`).join("");
 }
 
 function renderStatus() {
@@ -429,6 +486,16 @@ function renderStatus() {
   }
 }
 
+function renderFeed() {
+  const rows = (hist && hist.recent_slots) || [];
+  if (!rows.length) { $("feed").innerHTML = `<li class="k-now"><small>${esc(T[lang].feed_none)}</small></li>`; return; }
+  const by = dash ? Object.fromEntries(dash.stops.map(s => [s.id, s])) : {};
+  const kind = st => ({ now: "now", stay: "stay", walk: "walk", priority: "priority", train_ok: "priority", train_risk: "warn", full: "warn", info_only: "warn" }[st] || "now");
+  $("feed").innerHTML = rows.map(r => `<li class="k-${kind(r.status)}">
+      <b>${esc(T[lang]["st_" + r.status] || r.status)}</b> · ${esc(tr("fans_n", { n: r.group_size }))}
+      <small>${esc(T[lang].minute)} ${Math.max(0, Math.round(r.minute))}${r.stop_id ? ` · ${esc(r.stop_id)} ${esc(by[r.stop_id] ? by[r.stop_id].name : "")} · ${esc(T[lang].dep)} ${esc(r.departure)}` : ""}</small></li>`).join("");
+}
+
 function renderAll() {
   if (dash) {
     countTo("k-wait", dash.kpi.waiting);
@@ -436,7 +503,7 @@ function renderAll() {
     countTo("k-prio", dash.kpi.priority);
     countTo("k-stay", dash.kpi.stay_bonus);
   }
-  renderTiles(); renderMap(); renderRecos(); renderPolice(); renderStatus();
+  renderTiles(); renderMap(); renderRecos(); renderPolice(); renderStatus(); renderFeed();
   totalChart(); slotsChart(); totalTable();
 }
 
@@ -451,25 +518,56 @@ async function refresh() {
 }
 
 // ============================ POLICE ACTIONS ============================
-function headers() { const h = { "Content-Type": "application/json" }; if (policeKey) h["X-Police-Key"] = policeKey; return h; }
-async function checkKey() {
-  try {
-    const r = await fetch("/api/police/check", { headers: headers() });
-    const ok = r.ok;
-    $("keyarea").classList.toggle("hide", ok);
-    $("controls").classList.toggle("hide", !ok);
-    return ok;
-  } catch (e) { return false; }
+// The session lives in an HttpOnly cookie (set by /api/login): JavaScript never sees the token.
+const JSON_HEADERS = { "Content-Type": "application/json" };
+let timer = null;
+
+function showLogin(message) {
+  document.body.classList.add("locked");
+  if (timer) { clearInterval(timer); timer = null; }
+  $("lg-err").classList.toggle("hide", !message);
+  $("lg-err").textContent = message || "";
+  $("lg-hint").classList.toggle("hide", me.admins_exist !== false);
+  $("lg-hint").innerHTML = T[lang].no_admin;
+  setTimeout(() => $("lg-user").focus(), 50);
 }
-async function saveKey() {
-  policeKey = $("keyinput").value.trim();
-  try { sessionStorage.setItem("betze-police-key", policeKey); } catch (e) {}
-  if (!(await checkKey())) alert(T[lang].key_bad);
+function showDashboard() {
+  document.body.classList.remove("locked");
+  $("username").textContent = tr("logged_as", { u: me.username });
+  refresh();
+  if (!timer) timer = setInterval(refresh, 3000);
+}
+async function checkLogin() {
+  try { me = await (await fetch("/api/me", { cache: "no-store" })).json(); }
+  catch (e) { me = { logged_in: false }; return showLogin(T[lang].login_net); }
+  me.logged_in ? showDashboard() : showLogin();
+}
+$("loginform").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("lg-btn").disabled = true;
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: JSON_HEADERS,
+      body: JSON.stringify({ username: $("lg-user").value.trim(), password: $("lg-pass").value }) });
+    $("lg-pass").value = "";
+    if (r.status === 429) showLogin(T[lang].login_many);
+    else if (!r.ok) showLogin(T[lang].login_bad);
+    else await checkLogin();
+  } catch (err) { showLogin(T[lang].login_net); }
+  $("lg-btn").disabled = false;
+});
+async function logout() {
+  try { await fetch("/api/logout", { method: "POST" }); } catch (e) {}
+  me = { logged_in: false, admins_exist: true };
+  showLogin();
 }
 async function post(path, body) {
   document.querySelectorAll("#controls button").forEach(b => b.disabled = true);
   try {
-    const r = await fetch(path, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+    const r = await fetch(path, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
+    if (r.status === 401) {
+      document.querySelectorAll("#controls button").forEach(b => b.disabled = false);
+      return showLogin(T[lang].session_over);
+    }
     if (!r.ok) throw new Error("HTTP " + r.status);
   } catch (e) { alert(T[lang].post_err); }
   document.querySelectorAll("#controls button").forEach(b => b.disabled = false);
@@ -487,9 +585,7 @@ function resetDemo() {
 let saved = "de";
 try { saved = localStorage.getItem("betze-lang") || "de"; } catch (e) {}
 setLang(saved);
-checkKey();
-refresh();
-setInterval(refresh, 3000);
+checkLogin();
 </script>
 </body>
 </html>

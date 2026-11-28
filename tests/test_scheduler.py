@@ -147,6 +147,14 @@ class SchedulerTest(unittest.TestCase):
         self.s.bus_lane = True
         self.assertFalse(any(a["type"] == "bus_lane" for a in self.s.dashboard()["actions"]))
 
+    def test_dashboard_shows_bookings_per_stop(self):
+        r = self.s.assign_slot(group_size=3, now=NOW)
+        stop = [x for x in self.s.dashboard(NOW)["stops"] if x["id"] == r["stop"]][0]
+        self.assertEqual(stop["booked"], 3)
+        self.assertEqual(stop["next_departure"], r["departure"])
+        later = [x for x in self.s.dashboard(NOW + 200)["stops"] if x["id"] == r["stop"]][0]
+        self.assertEqual(later["booked"], 0)   # departed buses no longer count
+
     def test_dashboard_marks_kantstrasse_detour(self):
         self.s.kantstrasse_closed = True
         stops = {x["id"]: x for x in self.s.dashboard()["stops"]}

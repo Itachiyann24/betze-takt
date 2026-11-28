@@ -292,7 +292,13 @@ class State:
             return "orange"
         return "green"
 
-    def dashboard(self) -> dict:
+    def bookings(self, stop: str, now_minute: int | None = None) -> tuple[int, int | None]:
+        """Places réservées par Betze-Takt à cet arrêt pour les départs à venir, et le prochain départ réservé."""
+        now_minute = _minute_now() if now_minute is None else now_minute
+        upcoming = [(dep, n + p) for (s, dep), (n, p) in self.booked.items() if s == stop and dep >= now_minute and n + p]
+        return sum(x for _, x in upcoming), (min(d for d, _ in upcoming) if upcoming else None)
+
+    def dashboard(self, now_minute: int | None = None) -> dict:
         now = time.time()
         self.reports = [r for r in self.reports if now - r[0] < REPORT_WINDOW_S]
         labels = {"closed": "Von Polizei gesperrt", "red": "Überlastet", "orange": "Voll", "green": "Frei"}
@@ -316,6 +322,7 @@ class State:
                 if calm:
                     actions.append({"type": "redirect", "from": s, "to": calm[0]})
                     recommendations.append(f"Nächste Fans von {s} zur Haltestelle {calm[0]} ({STOPS[calm[0]]['name']}) lenken")
+            booked_n, next_dep = self.bookings(s, now_minute)
             stops.append({
                 "id": s, "name": info["name"], "dest": info["dest"], "kind": info["kind"], "line": info["line"],
                 "lat": info["lat"], "lon": info["lon"], "walk_min": info["walk"], "accessible": info["accessible"],
@@ -323,6 +330,8 @@ class State:
                 "waiting": waiting, "boardings": self.boardings.get(s, 0),
                 "reports": reports, "est_wait_min": self.est_wait(s), "level": level, "label": labels[level],
                 "travel_min": self.travel_time(s), "detour": self.kantstrasse_closed and info["via_kant"],
+                "booked": booked_n,
+                "next_departure": _fmt(next_dep) if next_dep is not None else None,
             })
         if any_red and not self.bus_lane:
             actions.append({"type": "bus_lane", "minutes": TRAFFIC_DELAY_MIN})

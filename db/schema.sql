@@ -5,7 +5,7 @@
 --   sqlite3 betze_takt.db < db/queries.sql
 --
 -- user_version = version du schéma : si elle change, l'API recrée la base (données de démo).
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 PRAGMA foreign_keys = ON;
 
 -- Les 10 arrêts autour du Fritz-Walter-Stadion
@@ -87,8 +87,24 @@ CREATE TABLE IF NOT EXISTS police_events (
     match_id INTEGER REFERENCES matches(id) ON DELETE CASCADE,
     ts       REAL NOT NULL,
     minute   REAL,
-    action   TEXT NOT NULL,                 -- kantstrasse_closed, info_only, close_stop, open_stop
-    value    TEXT
+    action   TEXT NOT NULL,                 -- kantstrasse_closed, bus_lane, info_only, close_stop, open_stop
+    value    TEXT,
+    admin    TEXT                           -- compte admin qui a cliqué (ou « script »)
+);
+
+-- Comptes admin (police / ville / SWK) : mot de passe haché (PBKDF2), jamais en clair
+CREATE TABLE IF NOT EXISTS admins (
+    username      TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,
+    created_ts    REAL NOT NULL
+);
+
+-- Sessions de connexion : seule l'empreinte SHA-256 du jeton est stockée
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    username   TEXT NOT NULL REFERENCES admins(username) ON DELETE CASCADE,
+    created_ts REAL NOT NULL,
+    expires_ts REAL NOT NULL
 );
 
 -- ---------------------------------------------------------------- VUES
