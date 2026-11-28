@@ -29,6 +29,7 @@ MEAN_LEAVE = 6             # minutes : délai moyen de départ après le coup de
 SHARE_WALK = 0.10          # part des fans qui choisissent de descendre à pied
 SHARE_STAY = 0.30          # part des fans qui prennent le Bleib-Bonus (départ 30 à 45 min plus tard)
 SHARE_PRIORITY = 0.10      # train ou mobilité réduite : servis en premier
+# Voie réservée aux navettes (décision police / ville) : les navettes évitent les bouchons
 SIM_MINUTES = 240
 SEED = 42
 # ---------------------------------------------------------------------------
@@ -41,7 +42,7 @@ def arrivals(n, start=0, mean=MEAN_LEAVE, rng=None):
     return np.floor(start + rng.exponential(mean, n)).astype(int)
 
 
-def simulate(betze_takt: bool, rng, share_stay: float = SHARE_STAY):
+def simulate(betze_takt: bool, rng, share_stay: float = SHARE_STAY, bus_lane: bool = False):
     n = FANS_SHUTTLE
     if betze_takt:
         n_walk = int(n * SHARE_WALK)
@@ -73,7 +74,8 @@ def simulate(betze_takt: bool, rng, share_stay: float = SHARE_STAY):
             queue.append(pending[i]); i += 1
         # congestion sur les 15 dernières minutes
         recent = departing[max(0, t - 14): t + 1].sum()
-        rt = BASE_ROUND_TRIP * (1 + CONGESTION_FACTOR * min(1.0, recent / PEAK_REF))
+        congestion = 0.0 if bus_lane else CONGESTION_FACTOR * min(1.0, recent / PEAK_REF)
+        rt = BASE_ROUND_TRIP * (1 + congestion)
         for b in range(FLEET):
             if bus_free_at[b] <= t and queue:
                 queue.sort(key=lambda x: (not x[1], x[0]))
@@ -93,7 +95,7 @@ def simulate(betze_takt: bool, rng, share_stay: float = SHARE_STAY):
     }
 
 
-def write_summary(base, bt, robust):
+def write_summary(base, bt, robust, lane):
     """Écrit simulation/resultats.md : chiffres clés à reprendre sur les diapositives."""
     gain = (1 - bt["avg"] / base["avg"]) * 100
     lines = [
@@ -101,14 +103,17 @@ def write_summary(base, bt, robust):
         "",
         "Généré par `python3 simulation/simulate.py`.",
         "",
-        "| Indicateur | Sans Betze-Takt | Avec Betze-Takt |",
-        "|---|---|---|",
-        f"| Attente moyenne à l'arrêt | {base['avg']:.0f} min | {bt['avg']:.0f} min (−{gain:.0f} %) |",
-        f"| 90 % des fans attendent moins de | {base['p90']:.0f} min | {bt['p90']:.0f} min |",
-        f"| Attente maximale | {base['max']:.0f} min | {bt['max']:.0f} min |",
-        f"| Fans qui attendent plus de 30 min | {base['over30']:.0f} % | {bt['over30']:.0f} % |",
-        f"| Attente des prioritaires (train, mobilité réduite) | {base['avg']:.0f} min | {bt['prio_avg']:.0f} min |",
-        f"| Places libérées (fans à pied) | 0 | {bt['walk']} |",
+        "| Indicateur | Sans Betze-Takt | Avec Betze-Takt | Avec + voie réservée |",
+        "|---|---|---|---|",
+        f"| Attente moyenne à l'arrêt | {base['avg']:.0f} min | {bt['avg']:.0f} min (−{gain:.0f} %) "
+        f"| {lane['avg']:.0f} min (−{(1 - lane['avg'] / base['avg']) * 100:.0f} %) |",
+        f"| 90 % des fans attendent moins de | {base['p90']:.0f} min | {bt['p90']:.0f} min | {lane['p90']:.0f} min |",
+        f"| Attente maximale | {base['max']:.0f} min | {bt['max']:.0f} min | {lane['max']:.0f} min |",
+        f"| Fans qui attendent plus de 30 min | {base['over30']:.0f} % | {bt['over30']:.0f} % | {lane['over30']:.0f} % |",
+        f"| Attente des prioritaires (train, mobilité réduite) | {base['avg']:.0f} min | {bt['prio_avg']:.0f} min "
+        f"| {lane['prio_avg']:.0f} min |",
+        f"| File vidée après | {base['last']} min | {bt['last']} min | {lane['last']} min |",
+        f"| Places libérées (fans à pied) | 0 | {bt['walk']} | {lane['walk']} |",
         "",
         "## Robustesse : et si moins de fans prennent le Bleib-Bonus ?",
         "",
@@ -130,6 +135,14 @@ def write_summary(base, bt, robust):
         "",
         "L'attente est mesurée à l'arrêt : les 30 min du Bleib-Bonus passées au stade ne sont pas comptées.",
         "",
+        "## Ce que la simulation montre, et ce qu'elle ne montre pas",
+        "",
+        "- Betze-Takt seul ne réduit pas les bouchons : les autres spectateurs (voitures) saturent la route ",
+        "  à eux seuls. Le gain vient de l'étalement des départs et de la priorité, pas de moins de voitures.",
+        "- La voie réservée aux navettes (décision police / ville, bouton du tableau de bord) est le levier ",
+        "  le plus fort : les navettes gardent un aller-retour de 20 min au lieu de 50 au pic.",
+        "- Le Bleib-Bonus est l'hypothèse la plus fragile (voir le tableau de robustesse).",
+        "",
     ]
     (OUT / "resultats.md").write_text("\n".join(lines), encoding="utf-8")
 
@@ -137,13 +150,14 @@ def write_summary(base, bt, robust):
 def main():
     base = simulate(False, np.random.default_rng(SEED))
     bt = simulate(True, np.random.default_rng(SEED))
+    lane = simulate(True, np.random.default_rng(SEED), bus_lane=True)
 
-    print("                              Sans      Avec Betze-Takt")
-    print(f"Attente moyenne (min)       {base['avg']:6.1f}    {bt['avg']:6.1f}")
-    print(f"90 % attendent moins de     {base['p90']:6.0f}    {bt['p90']:6.0f}  min")
-    print(f"Attente maximale (min)      {base['max']:6.0f}    {bt['max']:6.0f}")
-    print(f"Part attendant > 30 min     {base['over30']:5.0f} %   {bt['over30']:5.0f} %")
-    print(f"File vidée après (min)      {base['last']:6d}    {bt['last']:6d}")
+    print("                              Sans      Avec Betze-Takt   + voie réservée")
+    print(f"Attente moyenne (min)       {base['avg']:6.1f}    {bt['avg']:6.1f}            {lane['avg']:6.1f}")
+    print(f"90 % attendent moins de     {base['p90']:6.0f}    {bt['p90']:6.0f}            {lane['p90']:6.0f}  min")
+    print(f"Attente maximale (min)      {base['max']:6.0f}    {bt['max']:6.0f}            {lane['max']:6.0f}")
+    print(f"Part attendant > 30 min     {base['over30']:5.0f} %   {bt['over30']:5.0f} %           {lane['over30']:5.0f} %")
+    print(f"File vidée après (min)      {base['last']:6d}    {bt['last']:6d}            {lane['last']:6d}")
     print(f"Fans à pied (places libérées)          {bt['walk']}")
     print(f"Attente des prioritaires    {base['avg']:6.1f}    {bt['prio_avg']:6.1f}  (train, mobilité réduite)")
 
@@ -156,12 +170,13 @@ def main():
         robust.append((share, r))
         print(f"  avec, Bleib-Bonus {share:4.0%}             {r['avg']:6.1f}      {r['over30']:4.0f} %")
     print("\n⚠️  Résultats issus d'hypothèses (voir le haut du fichier), pas de mesures réelles.")
-    write_summary(base, bt, robust)
+    write_summary(base, bt, robust, lane)
 
     t = np.arange(SIM_MINUTES)
     plt.figure(figsize=(10, 5))
     plt.plot(t, base["queue"], label="Sans Betze-Takt", color="#8A8F99", lw=2.5)
     plt.plot(t, bt["queue"], label="Avec Betze-Takt", color="#D64933", lw=2.5)
+    plt.plot(t, lane["queue"], label="Avec Betze-Takt + voie réservée", color="#2E7D32", lw=2.5, ls="--")
     plt.xlabel("Minutes après le coup de sifflet final")
     plt.ylabel("Fans qui attendent une navette")
     plt.title("Taille de la file d'attente aux arrêts (simulation)")

@@ -67,6 +67,7 @@ class CountRequest(BaseModel):
 
 class PoliceRequest(BaseModel):
     kantstrasse_closed: Optional[bool] = None
+    bus_lane: Optional[bool] = None
     info_only: Optional[bool] = None
     close_stop: Optional[str] = None
     open_stop: Optional[str] = None
@@ -137,6 +138,8 @@ def police(req: PoliceRequest):
         state.kantstrasse_closed = req.kantstrasse_closed
     if req.info_only is not None:
         state.info_only = req.info_only
+    if req.bus_lane is not None:
+        state.bus_lane = req.bus_lane
     if req.close_stop in STOPS:
         state.closed_stops.add(req.close_stop)
     if req.open_stop in STOPS:
