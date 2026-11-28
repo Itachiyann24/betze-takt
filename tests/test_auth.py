@@ -73,12 +73,15 @@ class LoginApiTest(unittest.TestCase):
         from backend import main
         cls.main = main
         main.POLICE_KEY = ""
+        cls.old_login = main.LOGIN_REQUIRED
+        main.LOGIN_REQUIRED = True   # these tests cover DASHBOARD_LOGIN=1
         db.init()
         auth.create_admin("polizei", TEST_PASSWORD)
         cls.client = TestClient(main.app)
 
     @classmethod
     def tearDownClass(cls):
+        cls.main.LOGIN_REQUIRED = cls.old_login
         db.DEFAULT_DB = cls.old_db
         cls.tmp.cleanup()
 
@@ -135,6 +138,24 @@ class LoginApiTest(unittest.TestCase):
         self.assertEqual([s for s in d["stops"] if s["id"] == "J"][0]["level"], "closed")
         self.assertEqual(self.client.post("/api/slot", json={}).json()["status"], "info_only")
         self.client.post("/api/police", json={"open_stop": "J", "info_only": False})
+
+    def test_open_dashboard_without_login(self):
+        """Default (no DASHBOARD_LOGIN): police use the dashboard without logging in."""
+        self.main.LOGIN_REQUIRED = False
+        try:
+            me = self.client.get("/api/me").json()
+            self.assertTrue(me["logged_in"])
+            self.assertFalse(me["login_required"])
+            self.assertEqual(self.client.post("/api/police", json={"bus_lane": True}).status_code, 200)
+            self.assertEqual(self.client.get("/api/history").json()["events"][-1]["admin"], self.main.OPEN_USER)
+            self.client.post("/api/police", json={"bus_lane": False})
+        finally:
+            self.main.LOGIN_REQUIRED = True
+
+    def test_login_is_off_by_default(self):
+        import os
+        self.assertNotIn(os.environ.get("DASHBOARD_LOGIN", "").lower(), ("1", "true", "yes", "ja", "on"))
+        self.assertFalse(self.old_login)   # value read from the environment when the API started
 
     def test_default_public_address_is_the_ngrok_domain(self):
         self.assertEqual(self.main.DEFAULT_PUBLIC_URL, "https://overshoot-saline-debtor.ngrok-free.dev")

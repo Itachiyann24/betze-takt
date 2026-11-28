@@ -534,6 +534,7 @@ function showLogin(message) {
 function showDashboard() {
   document.body.classList.remove("locked");
   $("username").textContent = tr("logged_as", { u: me.username });
+  $("userbox").classList.toggle("hide", !me.login_required);   // no login: no "logged in as / log out"
   refresh();
   if (!timer) timer = setInterval(refresh, 3000);
 }
