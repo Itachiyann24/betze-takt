@@ -1,7 +1,7 @@
 """Unit tests for the slot logic. Run: python3 -m unittest discover -s tests -v"""
 import unittest
 
-from backend.scheduler import KANT_DETOUR_MIN, SEATS_PER_SHUTTLE, STOPS, State
+from backend.scheduler import KANT_DETOUR_MIN, SEATS_PER_SHUTTLE, TRAFFIC_DELAY_MIN, State
 
 NOW = 17 * 60  # 17:00, final whistle
 
@@ -74,10 +74,10 @@ class SchedulerTest(unittest.TestCase):
         self.assertEqual(r["status"], "now")
 
     def test_kantstrasse_closed_adds_detour(self):
-        normal = self.s.travel_time("A")
+        normal_a, normal_c = self.s.travel_time("A"), self.s.travel_time("C")
         self.s.kantstrasse_closed = True
-        self.assertEqual(self.s.travel_time("A"), normal + KANT_DETOUR_MIN)
-        self.assertEqual(self.s.travel_time("C"), STOPS["C"]["travel"])  # C avoids Kantstrasse
+        self.assertEqual(self.s.travel_time("A"), normal_a + KANT_DETOUR_MIN)
+        self.assertEqual(self.s.travel_time("C"), normal_c)  # C avoids Kantstrasse
 
     def test_group_gets_one_shared_departure(self):
         r = self.s.assign_slot(group_size=12, now=NOW)
@@ -91,6 +91,17 @@ class SchedulerTest(unittest.TestCase):
         r = self.s.assign_slot(train_time="17:45", now=NOW)
         self.assertEqual(r["departure"], "17:00")
         self.assertEqual(r["status"], "train_ok")
+
+    def test_bus_lane_removes_traffic_delay(self):
+        stuck = self.s.travel_time("A")
+        self.s.bus_lane = True
+        self.assertEqual(self.s.travel_time("A"), stuck - TRAFFIC_DELAY_MIN)
+
+    def test_crowded_stop_recommends_bus_lane_until_active(self):
+        self.s.set_count("B", waiting=700)
+        self.assertTrue(any("voie réservée" in r for r in self.s.dashboard()["recommendations"]))
+        self.s.bus_lane = True
+        self.assertFalse(any("voie réservée" in r for r in self.s.dashboard()["recommendations"]))
 
 
 if __name__ == "__main__":

@@ -58,6 +58,7 @@
     <div class="card">
       <h2>Commandes police</h2>
       <div class="toggle">Kantstraße fermée <button id="t-kant" onclick="toggle('kantstrasse_closed')">Non</button></div>
+      <div class="toggle">Voie réservée aux navettes <button id="t-lane" onclick="toggle('bus_lane')">Non</button></div>
       <div class="toggle">Mode information seulement <button id="t-info" onclick="toggle('info_only')">Non</button></div>
       <div id="stop-toggles"></div>
     </div>
@@ -89,6 +90,7 @@ async function refresh() {
 
     setBtn("t-kant", police.kantstrasse_closed);
     setBtn("t-info", police.info_only);
+    setBtn("t-lane", police.bus_lane);
     document.getElementById("stop-toggles").innerHTML = d.stops.map(s => {
       const closed = police.closed_stops.includes(s.id);
       return `<div class="toggle">Arrêt ${s.id} fermé
