@@ -24,7 +24,7 @@ La base SQLite `betze_takt.db` est créée et remplie toute seule au démarrage 
 |---|---|
 | http://localhost:8000/ | Page fan (téléphone) : animations au scroll et au curseur, carte live des 10 arrêts, créneau |
 | http://localhost:8000/dashboard | Lagebild police / ville / SWK (**connexion admin**) : graphiques dans le temps, 10 arrêts, commandes |
-| http://localhost:8000/qr | QR codes à projeter ou imprimer → https://overshoot-saline-debtor.ngrok-free.dev |
+| http://localhost:8000/qr | QR code des fans à projeter ou imprimer → https://overshoot-saline-debtor.ngrok-free.dev (les admins ouvrent /dashboard directement) |
 | http://localhost:8000/docs | Documentation interactive de l'API |
 
 ### Pour la démo devant le jury
@@ -126,7 +126,7 @@ Coordonnées, numéros de ligne, fréquences et capacités sont **approximatifs*
 | GET | `/api/history` | Courbes : direct par arrêt, référence SANS et prévision AVEC Betze-Takt, créneaux par 5 min, journal police |
 | GET | `/api/clock` | Horloge de démo (minute après le coup de sifflet) |
 | POST | `/api/reset` | Nouveau match : `whistle` (HH:MM), `speed` (1 à 60) |
-| GET | `/qr/fan.png` · `/qr/dashboard.png?key=…` | QR codes |
+| GET | `/qr/fan.png` · `/qr/dashboard.png` | QR codes (PNG) |
 
 ## Ordre de priorité
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Betze-Takt · QR-Codes</title>
+<title>Betze-Takt · QR-Code</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@700&display=swap" rel="stylesheet">
@@ -15,16 +15,13 @@
   header { background:var(--red); color:#fff; padding:18px 20px 22px; }
   h1 { font-family:var(--display); font-weight:400; font-size:42px; margin:0; text-transform:uppercase; letter-spacing:1px; }
   header p { font-family:var(--hand); font-size:24px; margin:4px 0 0; }
-  main { max-width:960px; margin:0 auto; padding:24px 16px; display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:22px; }
-  .qr { background:#fff; padding:22px; text-align:center; box-shadow:6px 6px 0 var(--ink); }
-  .qr.police { box-shadow:6px 6px 0 var(--red); }
-  .qr h2 { font-family:var(--display); font-weight:400; font-size:30px; text-transform:uppercase; margin:0 0 4px; }
-  .qr .who { font-family:var(--hand); font-size:24px; color:var(--red); margin:0 0 12px; }
-  .qr img { width:100%; max-width:300px; aspect-ratio:1; image-rendering:pixelated; margin:0 auto; display:block; }
-  .qr .url { font-size:13px; color:var(--soft); word-break:break-all; margin-top:10px; }
+  main { max-width:460px; margin:0 auto; padding:28px 16px; }
+  .qr { background:#fff; padding:24px; text-align:center; box-shadow:6px 6px 0 var(--ink); }
+  .qr h2 { font-family:var(--display); font-weight:400; font-size:32px; text-transform:uppercase; margin:0 0 4px; }
+  .qr .who { font-family:var(--hand); font-size:26px; color:var(--red); margin:0 0 14px; }
+  .qr img { width:100%; max-width:340px; aspect-ratio:1; image-rendering:pixelated; margin:0 auto; display:block; }
+  .qr .url { font-size:14px; color:var(--soft); word-break:break-all; margin-top:12px; }
   .qr a.dl { display:inline-block; margin-top:10px; font-weight:700; color:var(--ink); }
-  .warn { background:var(--ink); color:#fff; padding:10px 12px; font-size:14px; text-align:left; margin-top:12px; border-left:6px solid var(--red); }
-  .hide { display:none !important; }
   @media print { header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .noprint { display:none; } .qr { box-shadow:none; border:3px solid var(--ink); } }
 </style>
 </head>
@@ -37,29 +34,14 @@
   <div class="qr">
     <h2>Fans</h2>
     <p class="who">Deine Abfahrt nach dem Spiel</p>
-    <img id="img-fan" alt="QR-Code zur Fan-Seite">
+    <img id="img-fan" src="/qr/fan.png" alt="QR-Code zur Fan-Seite">
     <div class="url" id="url-fan"></div>
-    <a class="dl noprint" id="dl-fan" download="betze-takt-fans.png">PNG herunterladen</a>
-  </div>
-
-  <div class="qr police">
-    <h2>Polizei · Stadt · SWK</h2>
-    <p class="who">Lagebild mit Grafiken</p>
-    <img id="img-dashboard" alt="QR-Code zum Polizei-Lagebild">
-    <div class="url" id="url-dashboard"></div>
-    <a class="dl noprint" id="dl-dashboard" download="betze-takt-polizei.png">PNG herunterladen</a>
-    <div class="warn">Führt zur Admin-Anmeldung. Ohne Benutzername und Passwort sieht und steuert niemand etwas.</div>
+    <a class="dl noprint" href="/qr/fan.png" download="betze-takt-fans.png">PNG herunterladen</a>
   </div>
 </main>
 <script>
-function $(id) { return document.getElementById(id); }
-for (const t of ["fan", "dashboard"]) {
-  $("img-" + t).src = `/qr/${t}.png`;
-  $("dl-" + t).href = `/qr/${t}.png`;
-}
 fetch("/api/qr-info").then(r => r.json()).then(u => {
-  $("url-fan").textContent = u.fan;
-  $("url-dashboard").textContent = u.dashboard;
+  document.getElementById("url-fan").textContent = u.fan;
 }).catch(() => {});
 </script>
 </body>
