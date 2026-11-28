@@ -19,6 +19,7 @@ PRIORITY_SHARE = 0.25    # part des places réservées aux prioritaires (train, 
 TRAIN_BUFFER_MIN = 10    # arriver à la gare au moins 10 min avant le train
 STAY_DELAY_MIN = 30      # durée du Bleib-Bonus
 KANT_DETOUR_MIN = 8      # détour si la Kantstraße est fermée
+TRAFFIC_DELAY_MIN = 10   # retard des navettes dans les bouchons d'après-match (sauf voie réservée)
 HORIZON_MIN = 120        # on planifie les départs sur 2 heures
 
 STOPS = {
@@ -76,6 +77,7 @@ def _parse_hhmm(value: str | None) -> int | None:
 @dataclass
 class State:
     kantstrasse_closed: bool = False
+    bus_lane: bool = False   # voie réservée aux navettes (décision police / ville)
     info_only: bool = False
     closed_stops: set[str] = field(default_factory=set)
     waiting: dict[str, int] = field(default_factory=lambda: {s: 0 for s in STOPS})
@@ -89,6 +91,8 @@ class State:
     # ------------------------------------------------------------------
     def travel_time(self, stop: str) -> int:
         t = STOPS[stop]["travel"]
+        if not self.bus_lane:
+            t += TRAFFIC_DELAY_MIN
         if self.kantstrasse_closed and STOPS[stop]["via_kant"]:
             t += KANT_DETOUR_MIN
         return t
@@ -253,6 +257,9 @@ class State:
                 others = [o for o in self.open_stops() if o != s and self.waiting.get(o, 0) < 250]
                 if others:
                     recommendations.append(f"Diriger les prochains fans de {s} vers l'arrêt {others[0]}")
+                if not self.bus_lane and "voie réservée" not in " ".join(recommendations):
+                    recommendations.append(
+                        f"Activer la voie réservée aux navettes (−{TRAFFIC_DELAY_MIN} min par trajet)")
             stops.append({
                 "id": s, "name": info["name"], "waiting": waiting, "boardings": self.boardings.get(s, 0),
                 "reports": reports, "est_wait_min": est_wait, "level": level, "label": label,
@@ -270,6 +277,7 @@ class State:
             },
             "police": {
                 "kantstrasse_closed": self.kantstrasse_closed,
+                "bus_lane": self.bus_lane,
                 "info_only": self.info_only,
                 "closed_stops": sorted(self.closed_stops),
             },
