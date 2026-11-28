@@ -65,10 +65,12 @@ def _parse_hhmm(value: str | None) -> int | None:
     if not value:
         return None
     try:
-        h, m = value.strip().split(":")
-        return int(h) * 60 + int(m)
+        h, m = (int(x) for x in value.strip().split(":"))
     except ValueError:
         return None
+    if not (0 <= h < 24 and 0 <= m < 60):
+        return None
+    return h * 60 + m
 
 
 @dataclass
@@ -129,6 +131,15 @@ class State:
     def _least_loaded(self, stops: list[str]) -> list[str]:
         return sorted(stops, key=lambda s: self.waiting.get(s, 0))
 
+    def queue_delay(self, stop: str) -> int:
+        """Minutes avant qu'un nouveau fan sans priorité puisse monter, vu la file réelle.
+
+        Les fans déjà dans la file (comptage) prennent les places normales des
+        prochaines navettes. Les prioritaires ne font pas la queue (places réservées).
+        """
+        seats_normal = SEATS_PER_SHUTTLE - int(SEATS_PER_SHUTTLE * PRIORITY_SHARE)
+        return (self.waiting.get(stop, 0) // seats_normal) * HEADWAY_MIN
+
     # ------------------------------------------------------------------
     def assign_slot(self, *, train_time: str | None = None, reduced_mobility: bool = False,
                     group_size: int = 1, choice: str = "now", lang: str = "de",
@@ -142,6 +153,8 @@ class State:
             return {"status": "info_only", "message": t["info_only"]}
 
         train = _parse_hhmm(train_time)
+        if train is not None and train < now - 60:
+            train += 24 * 60   # train après minuit (ex. fin de match 23:00, train 00:15)
         priority = train is not None or reduced_mobility
 
         if not priority and choice == "walk":
@@ -162,7 +175,8 @@ class State:
         # On garde celui qui arrive le plus tôt (à égalité : l'arrêt le moins chargé, déjà en tête).
         best = None
         for stop in candidates:
-            for dep in self._departures(stop, start):
+            stop_start = start if priority else start + self.queue_delay(stop)
+            for dep in self._departures(stop, stop_start):
                 if self._has_room(stop, dep, group_size, priority):
                     arrival = dep + self.travel_time(stop)
                     if best is None or arrival < best[2]:
