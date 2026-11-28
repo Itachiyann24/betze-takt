@@ -3,154 +3,321 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B5121B">
 <title>Betze-Takt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --dark:#14213D; --light:#F6F4EF; --accent:#D64933; --soft:#4A5568; --ok:#1F7A4D; --warn:#B7791F; }
+  :root {
+    --red:#B5121B; --red-dark:#7E0C12; --ink:#141414; --paper:#F3EFE6; --white:#FFFFFF;
+    --soft:#5A5550; --ok:#1F7A4D; --warn:#E0A100;
+    --display: "Anton", Impact, "Arial Narrow Bold", sans-serif;
+    --hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    /* torn paper edges (clip-path polygons) */
+    --torn-bottom: polygon(0 0,100% 0,100% 90%,97% 94%,93% 89%,89% 95%,84% 90%,79% 96%,74% 89%,69% 94%,63% 88%,58% 95%,52% 90%,47% 96%,41% 89%,36% 94%,30% 88%,25% 95%,19% 90%,14% 96%,9% 89%,4% 94%,0 90%);
+    --torn-both: polygon(0 4%,5% 1%,11% 5%,17% 0,24% 4%,31% 1%,38% 5%,45% 0,52% 4%,59% 1%,66% 5%,73% 0,80% 4%,87% 1%,94% 5%,100% 2%,100% 96%,95% 99%,89% 95%,82% 100%,75% 96%,68% 99%,61% 95%,54% 100%,47% 96%,40% 99%,33% 95%,26% 100%,19% 96%,12% 99%,6% 95%,0 98%);
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--light); color:var(--dark); }
-  header { background:var(--dark); color:var(--light); padding:16px 20px; display:flex; justify-content:space-between; align-items:center; }
-  header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
-  .lang button { background:transparent; color:var(--light); border:1px solid #6b7a99; border-radius:6px; padding:4px 10px; margin-left:4px; font-size:14px; }
-  .lang button.on { background:var(--light); color:var(--dark); }
-  main { padding:20px; max-width:480px; margin:0 auto; }
-  .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:16px; border:1px solid #e2ddd2; }
-  h2 { font-size:18px; margin:0 0 12px; }
-  label { display:block; font-size:15px; margin:10px 0 6px; }
-  input[type=time], input[type=number], select { width:100%; font-size:17px; padding:10px; border-radius:8px; border:1px solid #c9c3b6; }
+  html, body { margin:0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color:var(--ink); background: var(--noise), var(--paper); min-height:100vh;
+  }
+  button { font-family: inherit; cursor:pointer; }
+
+  /* ---------- Header: red torn paper ---------- */
+  .hero {
+    background: var(--noise), var(--red); color:var(--white);
+    padding:14px 18px 40px; clip-path: var(--torn-bottom);
+  }
+  .hero .top { display:flex; justify-content:space-between; align-items:center; gap:10px; max-width:480px; margin:0 auto; }
+  .hero .tag { font-size:12px; letter-spacing:2px; text-transform:uppercase; opacity:.9; }
+  .hero h1 {
+    font-family: var(--display); font-weight:400; font-size:58px; line-height:.95; letter-spacing:1px;
+    margin:14px auto 4px; max-width:480px; text-transform:uppercase;
+  }
+  .hero h1 span { color:var(--ink); }
+  .hero .hand { font-family: var(--hand); font-size:24px; font-weight:700; margin:0 auto; max-width:480px; transform: rotate(-1.5deg); }
+  .lang { display:flex; border:2px solid var(--white); border-radius:4px; overflow:hidden; }
+  .lang button { background:transparent; color:var(--white); border:0; padding:6px 12px; font-weight:700; font-size:14px; }
+  .lang button.on { background:var(--white); color:var(--red); }
+
+  main { padding:4px 16px 32px; max-width:480px; margin:0 auto; }
+
+  /* ---------- Paper cards ---------- */
+  .card {
+    position:relative; background: var(--white); padding:22px 18px 18px; margin:18px 0;
+    box-shadow: 0 2px 0 rgba(0,0,0,.06), 0 10px 24px -14px rgba(0,0,0,.45);
+  }
+  .card::before {           /* piece of red tape */
+    content:""; position:absolute; top:-9px; left:50%; width:84px; height:18px; margin-left:-42px;
+    background: rgba(181,18,27,.85); transform: rotate(-3deg);
+  }
+  .label {
+    display:inline-block; font-family:var(--display); text-transform:uppercase; letter-spacing:1px;
+    color:var(--red); font-size:15px; margin-bottom:6px;
+  }
+  h2 { font-size:20px; margin:0 0 12px; line-height:1.2; }
+  .field { display:block; font-size:15px; font-weight:600; margin:14px 0 6px; }
+  input[type=time], input[type=number], select {
+    width:100%; font-size:18px; padding:12px; border:2px solid var(--ink); border-radius:0;
+    background:var(--white); color:var(--ink); font-family:inherit;
+  }
+  input:focus, select:focus, button:focus-visible { outline:3px solid var(--red); outline-offset:2px; }
+
   .row { display:flex; gap:8px; }
-  .opt { flex:1; padding:12px 8px; border-radius:10px; border:2px solid #d8d2c4; background:#fff; font-size:15px; text-align:center; }
-  .opt.on { border-color:var(--accent); background:#FBE8E4; }
-  .check { display:flex; align-items:center; gap:10px; font-size:16px; margin-top:12px; }
-  .check input { width:22px; height:22px; }
-  .go { width:100%; margin-top:16px; padding:16px; font-size:18px; font-weight:600; background:var(--accent); color:#fff; border:none; border-radius:12px; }
+  .opt {
+    flex:1; min-height:54px; padding:10px 6px; border:2px solid var(--ink); background:var(--white);
+    color:var(--ink); font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
+  }
+  .opt.on { background:var(--red); border-color:var(--red); color:var(--white); box-shadow: 3px 3px 0 var(--ink); }
+  .hint { font-size:13px; color:var(--soft); margin:8px 0 0; }
+
+  .check { display:flex; align-items:center; gap:12px; font-size:17px; font-weight:600; margin-top:4px; }
+  .check input { width:26px; height:26px; accent-color: var(--red); }
+
+  .go {
+    display:block; width:100%; margin-top:6px; padding:18px; border:0;
+    font-family:var(--display); font-weight:400; font-size:24px; letter-spacing:1px; text-transform:uppercase;
+    background:var(--ink); color:var(--white); box-shadow: 5px 5px 0 var(--red);
+  }
+  .go:active { transform: translate(3px,3px); box-shadow: 2px 2px 0 var(--red); }
+  .go:disabled { opacity:.6; }
+  .err { background:var(--ink); color:var(--white); padding:10px 12px; font-weight:600; margin:16px 0 0; border-left:6px solid var(--red); }
+  .small { font-size:13px; color:var(--soft); text-align:center; margin-top:14px; }
+
+  /* ---------- Result: big torn ticket ---------- */
   #result { display:none; }
-  .slot { font-size:34px; font-weight:700; margin:6px 0; }
-  .msg { font-size:16px; color:var(--soft); }
-  .ok { color:var(--ok); } .warn { color:var(--warn); }
-  .small { font-size:13px; color:var(--soft); text-align:center; margin-top:8px; }
-  .crowd { width:100%; padding:12px; font-size:15px; background:#fff; border:2px solid var(--dark); border-radius:10px; margin-top:10px; }
+  .ticket {
+    background: var(--noise), var(--red); color:var(--white); padding:34px 22px 34px; margin:22px 0 18px;
+    clip-path: var(--torn-both); text-align:center;
+  }
+  .ticket.warn { background: var(--noise), var(--ink); }
+  .ticket .hand { font-family:var(--hand); font-size:27px; font-weight:700; line-height:1.15; margin:0 0 6px; }
+  .ticket.warn .hand { color:var(--warn); }
+  .ticket .kicker { font-size:12px; letter-spacing:2px; text-transform:uppercase; opacity:.85; margin-top:10px; }
+  .slot { font-family:var(--display); font-size:84px; line-height:1; letter-spacing:2px; margin:4px 0; }
+  .stopname { font-family:var(--display); font-size:24px; text-transform:uppercase; letter-spacing:1px; }
+  .detail { font-size:16px; margin-top:8px; opacity:.95; }
+  .crowd {
+    width:100%; padding:14px; font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
+    background:var(--white); color:var(--ink); border:2px solid var(--ink); margin-bottom:12px;
+  }
+  .crowd:disabled { opacity:.5; }
+  .go.back { background:var(--white); color:var(--ink); border:2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); font-size:20px; }
   .hide { display:none; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Betze-Takt</h1>
-  <div class="lang"><button id="l-de" class="on" onclick="setLang('de')">DE</button><button id="l-en" onclick="setLang('en')">EN</button></div>
+<header class="hero">
+  <div class="top">
+    <span class="tag" data-t="tag">Nach dem Spiel · Betze</span>
+    <div class="lang" role="group" aria-label="Sprache / Language">
+      <button id="l-de" class="on" onclick="setLang('de')">DE</button><button id="l-en" onclick="setLang('en')">EN</button>
+    </div>
+  </div>
+  <h1>Betze<span>-</span>Takt</h1>
+  <p class="hand" data-t="tagline">Gleiche Busse, weniger Stau – alle schneller daheim.</p>
 </header>
-<main>
-  <div class="card" id="form">
-    <h2 data-t="q_train">Hast du einen Zug?</h2>
-    <div class="row">
-      <button class="opt" id="train-yes" onclick="setTrain(true)" data-t="yes">Ja</button>
-      <button class="opt on" id="train-no" onclick="setTrain(false)" data-t="no">Nein</button>
-    </div>
-    <div id="train-box" class="hide">
-      <label data-t="train_time">Abfahrt deines Zuges</label>
-      <input type="time" id="train-time" value="18:12">
-    </div>
 
-    <div id="choice-box">
-      <label data-t="dest">Wohin?</label>
-      <select id="dest">
-        <option value="">—</option>
-        <option value="Hbf">Hauptbahnhof</option>
-        <option value="P+R Ost">P+R Ost</option>
-        <option value="Innenstadt">Innenstadt</option>
-      </select>
-      <label data-t="q_choice">Wie möchtest du heimfahren?</label>
+<main>
+  <div id="form">
+    <section class="card">
+      <div class="label" data-t="s1">01 · Zug</div>
+      <h2 data-t="q_train">Hast du einen Zug?</h2>
+      <div class="row">
+        <button class="opt" id="train-yes" onclick="setTrain(true)" data-t="yes">Ja</button>
+        <button class="opt on" id="train-no" onclick="setTrain(false)" data-t="no">Nein</button>
+      </div>
+      <div id="train-box" class="hide">
+        <label class="field" data-t="train_time" for="train-time">Abfahrt deines Zuges</label>
+        <input type="time" id="train-time" value="18:12">
+        <p class="hint" data-t="train_hint">Du bekommst einen Shuttle mit Priorität zum Hauptbahnhof.</p>
+      </div>
+    </section>
+
+    <section class="card" id="choice-box">
+      <div class="label" data-t="s2">02 · Heimweg</div>
+      <h2 data-t="q_choice">Wie möchtest du heimfahren?</h2>
       <div class="row">
         <button class="opt on" id="c-now" onclick="setChoice('now')" data-t="c_now">Jetzt</button>
         <button class="opt" id="c-stay" onclick="setChoice('stay')" data-t="c_stay">Bleib-Bonus</button>
         <button class="opt" id="c-walk" onclick="setChoice('walk')" data-t="c_walk">Zu Fuß</button>
       </div>
-    </div>
+      <p class="hint" id="choice-hint"></p>
+      <label class="field" data-t="dest" for="dest">Wohin?</label>
+      <select id="dest">
+        <option value="" data-t="dest_any">Egal</option>
+        <option value="Hbf" data-t="dest_hbf">Hauptbahnhof</option>
+        <option value="P+R Ost">P+R Ost</option>
+        <option value="Innenstadt" data-t="dest_city">Innenstadt</option>
+      </select>
+    </section>
 
-    <label class="check"><input type="checkbox" id="pmr"> <span data-t="pmr">Eingeschränkte Mobilität</span></label>
-    <label data-t="group">Wie viele seid ihr? (Fanclub / Gruppe)</label>
-    <input type="number" id="group" min="1" max="20" value="1">
+    <section class="card">
+      <div class="label" data-t="s3">03 · Ihr</div>
+      <label class="check"><input type="checkbox" id="pmr"> <span data-t="pmr">Eingeschränkte Mobilität</span></label>
+      <label class="field" data-t="group" for="group">Wie viele seid ihr? (Fanclub / Gruppe)</label>
+      <input type="number" id="group" min="1" max="20" value="1" inputmode="numeric">
+    </section>
 
-    <button class="go" onclick="getSlot()" data-t="go">Meine Abfahrt</button>
+    <button class="go" id="go-btn" onclick="getSlot()" data-t="go">Meine Abfahrt →</button>
+    <p id="err" class="err hide" role="alert"></p>
     <p class="small" data-t="privacy">Keine App, kein Konto, keine persönlichen Daten.</p>
   </div>
 
-  <div class="card" id="result">
-    <div class="msg" id="r-msg"></div>
-    <div class="slot" id="r-slot"></div>
-    <div class="msg" id="r-detail"></div>
+  <div id="result" aria-live="polite">
+    <div class="ticket" id="ticket">
+      <p class="hand" id="r-msg"></p>
+      <div id="r-slot-box">
+        <div class="kicker" data-t="departure">Abfahrt</div>
+        <div class="slot" id="r-slot"></div>
+        <div class="stopname" id="r-stop"></div>
+        <div class="detail" id="r-detail"></div>
+      </div>
+    </div>
     <button class="crowd" id="crowd-btn" onclick="reportCrowded()" data-t="crowded">Haltestelle überfüllt melden</button>
-    <button class="go" style="background:var(--dark)" onclick="restart()" data-t="again">Zurück</button>
+    <button class="go back" onclick="restart()" data-t="again">← Zurück</button>
   </div>
 </main>
 
 <script>
+// German first, English second. Every key must exist in BOTH languages.
 const T = {
-  de: { q_train:"Hast du einen Zug?", yes:"Ja", no:"Nein", train_time:"Abfahrt deines Zuges", dest:"Wohin?",
+  de: { tag:"Nach dem Spiel · Betze", tagline:"Gleiche Busse, weniger Stau – alle schneller daheim.",
+        s1:"01 · Zug", s2:"02 · Heimweg", s3:"03 · Ihr",
+        q_train:"Hast du einen Zug?", yes:"Ja", no:"Nein", train_time:"Abfahrt deines Zuges",
+        train_hint:"Du bekommst einen Shuttle mit Priorität zum Hauptbahnhof.",
         q_choice:"Wie möchtest du heimfahren?", c_now:"Jetzt", c_stay:"Bleib-Bonus", c_walk:"Zu Fuß",
-        pmr:"Eingeschränkte Mobilität", group:"Wie viele seid ihr? (Fanclub / Gruppe)", go:"Meine Abfahrt",
-        privacy:"Keine App, kein Konto, keine persönlichen Daten.", crowded:"Haltestelle überfüllt melden",
-        again:"Zurück", arrival:"Ankunft", people:"Personen", error:"Verbindung fehlgeschlagen. Bitte erneut versuchen." },
-  en: { q_train:"Do you have a train?", yes:"Yes", no:"No", train_time:"Your train departs at", dest:"Where to?",
+        h_now:"Nächster freier Platz an der ruhigsten Haltestelle.",
+        h_stay:"Bleib 30 Min., hol dir ein Freigetränk – dann fast ohne Warten heim.",
+        h_walk:"Runter in die Stadt zu Fuß – du machst Platz im Shuttle.",
+        dest:"Wohin?", dest_any:"Egal", dest_hbf:"Hauptbahnhof", dest_city:"Innenstadt",
+        pmr:"Eingeschränkte Mobilität", group:"Wie viele seid ihr? (Fanclub / Gruppe)", go:"Meine Abfahrt →",
+        privacy:"Keine App, kein Konto, keine persönlichen Daten.", departure:"Abfahrt",
+        crowded:"Haltestelle überfüllt melden", again:"← Zurück", arrival:"Ankunft", people:"Personen",
+        stop:"Haltestelle", error:"Verbindung fehlgeschlagen. Bitte erneut versuchen." },
+  en: { tag:"After the match · Betze", tagline:"Same buses, less traffic – everyone home faster.",
+        s1:"01 · Train", s2:"02 · Way home", s3:"03 · Your group",
+        q_train:"Do you have a train?", yes:"Yes", no:"No", train_time:"Your train departs at",
+        train_hint:"You get a priority shuttle to the main station.",
         q_choice:"How do you want to get home?", c_now:"Now", c_stay:"Stay bonus", c_walk:"On foot",
-        pmr:"Reduced mobility", group:"How many of you? (fan club / group)", go:"My departure",
-        privacy:"No app, no account, no personal data.", crowded:"Report crowded stop",
-        again:"Back", arrival:"Arrival", people:"people", error:"Connection failed. Please try again." }
+        h_now:"Next free seat at the quietest stop.",
+        h_stay:"Stay 30 min, grab a free drink – then ride home with almost no wait.",
+        h_walk:"Walk down to the city – you free a seat on the shuttle.",
+        dest:"Where to?", dest_any:"Any", dest_hbf:"Main station", dest_city:"City centre",
+        pmr:"Reduced mobility", group:"How many of you? (fan club / group)", go:"My departure →",
+        privacy:"No app, no account, no personal data.", departure:"Departure",
+        crowded:"Report crowded stop", again:"← Back", arrival:"Arrival", people:"people",
+        stop:"Stop", error:"Connection failed. Please try again." }
 };
-let lang = "de", hasTrain = false, choice = "now", lastStop = null;
+const WARN_STATUSES = ["train_risk", "full", "info_only"];
+let lang = "de", hasTrain = false, choice = "now", lastStop = null, lastResult = null;
+
+function $(id) { return document.getElementById(id); }
 
 function setLang(l) {
+  if (!T[l]) l = "de";
   lang = l; document.documentElement.lang = l;
-  document.getElementById("l-de").classList.toggle("on", l === "de");
-  document.getElementById("l-en").classList.toggle("on", l === "en");
+  try { localStorage.setItem("betze-lang", l); } catch (e) {}
+  $("l-de").classList.toggle("on", l === "de");
+  $("l-en").classList.toggle("on", l === "en");
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[l][e.dataset.t]; });
+  $("choice-hint").textContent = T[l]["h_" + choice];
+  if (!$("err").classList.contains("hide")) $("err").textContent = T[l].error;
+  if (lastResult) renderDetail(lastResult);
 }
 function setTrain(v) {
   hasTrain = v;
-  document.getElementById("train-yes").classList.toggle("on", v);
-  document.getElementById("train-no").classList.toggle("on", !v);
-  document.getElementById("train-box").classList.toggle("hide", !v);
-  document.getElementById("choice-box").classList.toggle("hide", v);
+  $("train-yes").classList.toggle("on", v);
+  $("train-no").classList.toggle("on", !v);
+  $("train-box").classList.toggle("hide", !v);
+  $("choice-box").classList.toggle("hide", v);
 }
 function setChoice(c) {
   choice = c;
-  ["now", "stay", "walk"].forEach(x => document.getElementById("c-" + x).classList.toggle("on", x === c));
+  ["now", "stay", "walk"].forEach(x => $("c-" + x).classList.toggle("on", x === c));
+  $("choice-hint").textContent = T[lang]["h_" + c];
 }
+function showError() { $("err").textContent = T[lang].error; $("err").classList.remove("hide"); }
+function hideError() { $("err").classList.add("hide"); }
+
+// Group size must stay between 1 and 20 (the API refuses anything else).
+function readGroupSize() {
+  let size = parseInt($("group").value, 10);
+  if (isNaN(size) || size < 1) size = 1;
+  if (size > 20) size = 20;
+  $("group").value = size;   // show the corrected value to the fan
+  return size;
+}
+
 async function getSlot() {
+  hideError();
   const body = {
-    train_time: hasTrain ? document.getElementById("train-time").value : null,
-    reduced_mobility: document.getElementById("pmr").checked,
-    group_size: parseInt(document.getElementById("group").value || "1", 10),
+    train_time: hasTrain ? ($("train-time").value || null) : null,
+    reduced_mobility: $("pmr").checked,
+    group_size: readGroupSize(),
     choice: hasTrain ? "now" : choice,
-    destination: hasTrain ? "Hbf" : (document.getElementById("dest").value || null),
+    destination: hasTrain ? "Hbf" : ($("dest").value || null),
     lang
   };
+  const btn = $("go-btn");
+  btn.disabled = true;
   try {
     const r = await fetch("/api/slot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const d = await r.json();
-    show(d);
-  } catch (e) { alert(T[lang].error); }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    show(await r.json());
+  } catch (e) {
+    showError();
+  } finally {
+    btn.disabled = false;
+  }
+}
+function renderDetail(d) {
+  $("r-detail").textContent = d.departure
+    ? `→ ${d.destination} · ${T[lang].arrival} ${d.arrival} · ${d.group_size} ${T[lang].people}` : "";
+  $("r-stop").textContent = d.stop ? `${T[lang].stop} ${d.stop}` : "";
 }
 function show(d) {
-  document.getElementById("form").style.display = "none";
-  document.getElementById("result").style.display = "block";
-  const msg = document.getElementById("r-msg");
-  msg.textContent = d.message;
-  msg.className = "msg " + (d.status === "train_risk" || d.status === "full" ? "warn" : "ok");
+  lastResult = d;
+  $("form").style.display = "none";
+  $("result").style.display = "block";
+  $("ticket").classList.toggle("warn", WARN_STATUSES.includes(d.status));
+  $("r-msg").textContent = d.message || "";
   lastStop = d.stop || null;
-  document.getElementById("r-slot").textContent = d.departure ? `${d.departure} · ${d.stop}` : "";
-  document.getElementById("r-detail").textContent = d.departure
-    ? `${d.stop_name} — ${T[lang].arrival} ${d.arrival} (${d.group_size} ${T[lang].people})` : "";
-  document.getElementById("crowd-btn").style.display = lastStop ? "block" : "none";
+  $("r-slot-box").style.display = d.departure ? "block" : "none";
+  $("r-slot").textContent = d.departure || "";
+  renderDetail(d);
+  $("crowd-btn").style.display = lastStop ? "block" : "none";
+  $("crowd-btn").disabled = false;
+  window.scrollTo(0, 0);
 }
 async function reportCrowded() {
   if (!lastStop) return;
-  const r = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stop: lastStop }) });
-  const d = await r.json();
-  alert(d.message);
+  const btn = $("crowd-btn");
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stop: lastStop }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    alert((await r.json()).message);
+  } catch (e) {
+    btn.disabled = false;   // let the fan try again
+    alert(T[lang].error);
+  }
 }
 function restart() {
-  document.getElementById("form").style.display = "block";
-  document.getElementById("result").style.display = "none";
+  lastResult = null;
+  $("form").style.display = "block";
+  $("result").style.display = "none";
+  hideError();
 }
+
+// Start in the language chosen last time (German by default).
+let saved = "de";
+try { saved = localStorage.getItem("betze-lang") || "de"; } catch (e) {}
+setLang(saved);
 </script>
 </body>
 </html>
