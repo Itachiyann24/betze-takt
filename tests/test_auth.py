@@ -119,6 +119,23 @@ class LoginApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers["content-type"], "image/png")
 
+    def test_fan_request_reaches_the_dashboard(self):
+        slot = self.client.post("/api/slot", json={"group_size": 3, "choice": "stay"}).json()
+        recent = self.client.get("/api/history").json()["recent_slots"][0]
+        self.assertEqual((recent["status"], recent["stop_id"], recent["group_size"]), ("stay", slot["stop"], 3))
+        stop = [s for s in self.client.get("/api/dashboard").json()["stops"] if s["id"] == slot["stop"]][0]
+        self.assertGreaterEqual(stop["booked"], 3)
+        self.assertIsNotNone(stop["next_departure"])
+
+    def test_police_change_reaches_the_fan_page(self):
+        self.client.post("/api/login", json={"username": "polizei", "password": TEST_PASSWORD})
+        self.client.post("/api/police", json={"close_stop": "J", "info_only": True})
+        d = self.client.get("/api/dashboard").json()   # the fan page reads the same endpoint
+        self.assertTrue(d["police"]["info_only"])
+        self.assertEqual([s for s in d["stops"] if s["id"] == "J"][0]["level"], "closed")
+        self.assertEqual(self.client.post("/api/slot", json={}).json()["status"], "info_only")
+        self.client.post("/api/police", json={"open_stop": "J", "info_only": False})
+
     def test_default_public_address_is_the_ngrok_domain(self):
         self.assertEqual(self.main.DEFAULT_PUBLIC_URL, "https://overshoot-saline-debtor.ngrok-free.dev")
 

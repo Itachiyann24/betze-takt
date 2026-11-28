@@ -81,6 +81,13 @@
   .tile svg { width:100%; height:42px; display:block; margin-top:4px; }
   .tile .meta { font-size:12px; color:var(--soft); margin-top:4px; }
   .tile .meta .detour { color:var(--warning); font-weight:700; }
+  .tile .booked { font-size:12px; margin-top:6px; color:var(--text); }
+  .tile .booked b { color:#86b6ef; }
+  .feed { list-style:none; margin:0; padding:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:8px; }
+  .feed li { background:#170A0A; border:1px solid var(--line); border-left:4px solid var(--s1); padding:8px 10px; font-size:13px; animation: slidein .4s ease; }
+  .feed li.k-stay { border-left-color:var(--s2); } .feed li.k-priority { border-left-color:var(--s3); } .feed li.k-walk { border-left-color:var(--s4); }
+  .feed li.k-warn { border-left-color:var(--critical); }
+  .feed li b { font-size:14px; } .feed li small { display:block; color:var(--soft); margin-top:2px; }
   .badge { display:inline-block; font-size:11px; font-weight:800; padding:2px 7px; text-transform:uppercase; letter-spacing:.5px; color:#fff; white-space:nowrap; }
   .badge.green { background:var(--good); } .badge.orange { background:var(--warning); color:var(--ink); } .badge.red { background:var(--critical); } .badge.closed { background:var(--closed); }
   .badge::before { margin-right:4px; }
@@ -203,6 +210,12 @@
     <div class="chartbox short"><canvas id="ch-slots" aria-label="Bar chart"></canvas></div>
   </div>
 
+  <div class="card span-12">
+    <h2 data-t="h_feed">Live: Anfragen der Fans</h2>
+    <p class="sub" data-t="sub_feed">Jede Abfahrt, die ein Fan auf seinem Handy bekommt, erscheint hier sofort (anonym).</p>
+    <ul class="feed" id="feed"></ul>
+  </div>
+
   <div class="card span-12" id="police-card">
     <h2 data-t="h_police">Polizei-Steuerung</h2>
     <div id="controls">
@@ -230,6 +243,10 @@ const T = {
         table:"Daten als Tabelle", h_reco:"Empfehlungen", h_stops:"Haltestellen",
         sub_stops:"Wartende pro Haltestelle seit Abpfiff (gleiche Skala für alle Kacheln).",
         h_map:"Karte", h_slots:"Vergebene Abfahrten", sub_slots:"Fans pro 5 Minuten nach Art der Abfahrt.",
+        h_feed:"Live: Anfragen der Fans", sub_feed:"Jede Abfahrt, die ein Fan auf seinem Handy bekommt, erscheint hier sofort (anonym).",
+        feed_none:"Noch keine Anfragen. QR-Code scannen und eine Abfahrt holen.", booked:"gebucht", next_dep:"nächste Abfahrt",
+        st_now:"Jetzt", st_stay:"Bleib-Bonus", st_walk:"Zu Fuß", st_priority:"Eingeschr. Mobilität", st_train_ok:"Zug (rechtzeitig)",
+        st_train_risk:"Zug (knapp!)", st_full:"Alles voll", st_info_only:"Nur Info", fans_n:"{n} Pers.", dep:"Abfahrt",
         h_police:"Polizei-Steuerung", login_title:"Admin-Anmeldung", login_sub:"Lagebild und Steuerung für Polizei, Stadt und SWK.", login_user:"Benutzername", login_pass:"Passwort",
         login_btn:"Anmelden", logout:"Abmelden", logged_as:"Angemeldet: {u}", login_bad:"Benutzername oder Passwort falsch.",
         login_many:"Zu viele Versuche. Bitte in 5 Minuten erneut versuchen.", login_net:"Keine Verbindung zum Server.",
@@ -256,6 +273,10 @@ const T = {
         table:"Data as a table", h_reco:"Recommendations", h_stops:"Stops",
         sub_stops:"People waiting per stop since the final whistle (same scale on every tile).",
         h_map:"Map", h_slots:"Departures handed out", sub_slots:"Fans per 5 minutes by type of departure.",
+        h_feed:"Live: fan requests", sub_feed:"Every departure a fan gets on their phone shows up here at once (anonymous).",
+        feed_none:"No requests yet. Scan the QR code and get a departure.", booked:"booked", next_dep:"next departure",
+        st_now:"Now", st_stay:"Stay bonus", st_walk:"On foot", st_priority:"Reduced mobility", st_train_ok:"Train (in time)",
+        st_train_risk:"Train (tight!)", st_full:"All full", st_info_only:"Info only", fans_n:"{n} ppl", dep:"departure",
         h_police:"Police controls", login_title:"Admin login", login_sub:"Live view and controls for police, city and SWK.", login_user:"Username", login_pass:"Password",
         login_btn:"Log in", logout:"Log out", logged_as:"Logged in: {u}", login_bad:"Wrong username or password.",
         login_many:"Too many attempts. Please try again in 5 minutes.", login_net:"No connection to the server.",
@@ -404,6 +425,7 @@ function renderTiles() {
       ${sparkline(series[s.id], max, LEVEL_COLOR[s.level] === LEVEL_COLOR.closed ? S.tick : S.s1)}
       <div class="meta"><span class="${s.detour ? "detour" : ""}">${esc(T[lang].travel)} ${s.travel_min} min${s.detour ? " (" + esc(T[lang].detour) + ")" : ""}</span>
         · ${fmt(s.capacity_per_hour)}${T[lang].per_h} · ${s.reports} ${esc(T[lang].reports)}</div>
+      ${s.booked ? `<div class="booked">🎫 <b>${fmt(s.booked)}</b> ${esc(T[lang].booked)}${s.next_departure ? ` · ${esc(T[lang].next_dep)} ${s.next_departure}` : ""}</div>` : ""}
     </div>`).join("");
 }
 
@@ -464,6 +486,16 @@ function renderStatus() {
   }
 }
 
+function renderFeed() {
+  const rows = (hist && hist.recent_slots) || [];
+  if (!rows.length) { $("feed").innerHTML = `<li class="k-now"><small>${esc(T[lang].feed_none)}</small></li>`; return; }
+  const by = dash ? Object.fromEntries(dash.stops.map(s => [s.id, s])) : {};
+  const kind = st => ({ now: "now", stay: "stay", walk: "walk", priority: "priority", train_ok: "priority", train_risk: "warn", full: "warn", info_only: "warn" }[st] || "now");
+  $("feed").innerHTML = rows.map(r => `<li class="k-${kind(r.status)}">
+      <b>${esc(T[lang]["st_" + r.status] || r.status)}</b> · ${esc(tr("fans_n", { n: r.group_size }))}
+      <small>${esc(T[lang].minute)} ${Math.max(0, Math.round(r.minute))}${r.stop_id ? ` · ${esc(r.stop_id)} ${esc(by[r.stop_id] ? by[r.stop_id].name : "")} · ${esc(T[lang].dep)} ${esc(r.departure)}` : ""}</small></li>`).join("");
+}
+
 function renderAll() {
   if (dash) {
     countTo("k-wait", dash.kpi.waiting);
@@ -471,7 +503,7 @@ function renderAll() {
     countTo("k-prio", dash.kpi.priority);
     countTo("k-stay", dash.kpi.stay_bonus);
   }
-  renderTiles(); renderMap(); renderRecos(); renderPolice(); renderStatus();
+  renderTiles(); renderMap(); renderRecos(); renderPolice(); renderStatus(); renderFeed();
   totalChart(); slotsChart(); totalTable();
 }
 

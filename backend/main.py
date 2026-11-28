@@ -368,7 +368,7 @@ def police(req: PoliceRequest, request: Request):
 
 @app.get("/api/dashboard")
 def dashboard():
-    return {**state.dashboard(), "clock": clock.as_dict()}
+    return {**state.dashboard(clock.minute_of_day()), "clock": clock.as_dict()}
 
 
 @app.get("/api/history")

@@ -24,10 +24,8 @@
   .qr .url { font-size:13px; color:var(--soft); word-break:break-all; margin-top:10px; }
   .qr a.dl { display:inline-block; margin-top:10px; font-weight:700; color:var(--ink); }
   .warn { background:var(--ink); color:#fff; padding:10px 12px; font-size:14px; text-align:left; margin-top:12px; border-left:6px solid var(--red); }
-  .tips { grid-column:1 / -1; font-size:14px; color:var(--soft); line-height:1.6; }
-  code { background:#fff; padding:1px 5px; }
   .hide { display:none !important; }
-  @media print { header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .tips, .noprint { display:none; } .qr { box-shadow:none; border:3px solid var(--ink); } }
+  @media print { header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .noprint { display:none; } .qr { box-shadow:none; border:3px solid var(--ink); } }
 </style>
 </head>
 <body>
@@ -51,13 +49,6 @@
     <div class="url" id="url-dashboard"></div>
     <a class="dl noprint" id="dl-dashboard" download="betze-takt-polizei.png">PNG herunterladen</a>
     <div class="warn">Führt zur Admin-Anmeldung. Ohne Benutzername und Passwort sieht und steuert niemand etwas.</div>
-  </div>
-
-  <div class="tips">
-    <b>So geht's:</b> 1. <code>uvicorn backend.main:app --host 0.0.0.0 --port 8000</code>
-    2. <code>ngrok http --url=overshoot-saline-debtor.ngrok-free.dev 8000</code>
-    3. Die Codes zeigen immer auf diese feste Adresse (änderbar mit <code>PUBLIC_URL</code> in <code>.env</code>).
-    Admin anlegen: <code>python -m tools.admin add &lt;name&gt;</code>. Seite drucken: Strg+P.
   </div>
 </main>
 <script>

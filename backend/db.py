@@ -105,6 +105,10 @@ def history(match_id: int, path: Path | None = None) -> dict:
         events = con.execute(
             "SELECT minute, action, value, admin FROM police_events WHERE match_id = ? ORDER BY ts", (match_id,)
         ).fetchall()
+        recent = con.execute(
+            "SELECT minute, status, stop_id, departure, group_size FROM slots WHERE match_id = ? ORDER BY ts DESC LIMIT 12",
+            (match_id,),
+        ).fetchall()
 
     minutes = sorted({r["minute"] for r in live})
     index = {m: i for i, m in enumerate(minutes)}
@@ -130,4 +134,5 @@ def history(match_id: int, path: Path | None = None) -> dict:
         **sims,
         "slots": {"buckets": buckets, **by_kind},
         "events": [dict(e) for e in events],
+        "recent_slots": [dict(r) for r in recent],   # les dernières demandes des fans (anonymes)
     }
