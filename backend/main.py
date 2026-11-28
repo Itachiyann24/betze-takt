@@ -6,52 +6,98 @@ Lancer depuis la racine du dépôt :
 Puis ouvrir :
     http://localhost:8000/          → page fan
     http://localhost:8000/dashboard → tableau de bord (police, ville, SWK)
+    http://localhost:8000/qr        → QR codes à imprimer / projeter
     http://localhost:8000/docs      → documentation interactive de l'API
 """
 from __future__ import annotations
 
-import sqlite3
+import hmac
+import io
+import os
 import time
-from pathlib import Path
-from typing import Optional
+from datetime import datetime
+from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .scheduler import STOPS, State
+from . import db
+from .scheduler import DESTINATIONS, STOPS, State
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = db.ROOT
 STATIC = ROOT / "static"
-DB = ROOT / "betze_takt.db"
+
+
+def _load_env() -> None:
+    """Lit .env (KEY=valeur) sans dépendance. Les variables déjà définies gardent leur valeur."""
+    env = ROOT / ".env"
+    if env.is_file():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
+_load_env()
+POLICE_KEY = os.environ.get("POLICE_KEY", "")      # vide = commandes police ouvertes (démo locale)
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 
 # Fail fast: refuse to start if the configuration is broken.
-for _page in ("fan.html", "dashboard.html"):
+for _page in ("fan.html", "dashboard.html", "qr.html"):
     if not (STATIC / _page).is_file():
         raise RuntimeError(f"Missing static page: {STATIC / _page}")
 if not STOPS:
     raise RuntimeError("No shuttle stop configured in backend/scheduler.py")
 
-app = FastAPI(title="Betze-Takt", description="Étaler les départs après les matchs au Betze")
+app = FastAPI(title="Betze-Takt", description="Abfahrten nach dem Spiel am Betze entzerren")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 state = State()
 
 
-# --- Base SQLite : un simple journal, SANS donnée personnelle ---------------
-def db():
-    con = sqlite3.connect(DB)
-    con.execute("CREATE TABLE IF NOT EXISTS slots (ts REAL, status TEXT, stop TEXT, departure TEXT, group_size INT)")
-    con.execute("CREATE TABLE IF NOT EXISTS counts (ts REAL, stop TEXT, waiting INT, boardings INT)")
-    con.execute("CREATE TABLE IF NOT EXISTS reports (ts REAL, stop TEXT)")
-    return con
+# --- Horloge de démo -----------------------------------------------------------
+# Tout (créneaux, comptages, graphiques) suit cette horloge. speed = 10 → 1 minute réelle = 10 minutes de match,
+# pour montrer au jury 1 h 30 de départs en 9 minutes.
+class Clock:
+    def __init__(self, whistle_clock: Optional[str] = None, speed: float = 1.0):
+        now = datetime.now()
+        if whistle_clock:
+            h, m = (int(x) for x in whistle_clock.split(":"))
+        else:
+            h, m = now.hour, now.minute
+        self.whistle_minute = h * 60 + m          # minute de la journée du coup de sifflet
+        self.whistle_clock = f"{h:02d}:{m:02d}"
+        self.real_start = time.time()
+        self.speed = speed
+
+    def minutes_since_whistle(self) -> float:
+        return (time.time() - self.real_start) * self.speed / 60
+
+    def minute_of_day(self) -> int:
+        return int(self.whistle_minute + self.minutes_since_whistle())
+
+    def as_dict(self) -> dict:
+        m = self.minute_of_day()
+        return {"whistle": self.whistle_clock, "speed": self.speed,
+                "minute": round(self.minutes_since_whistle(), 2),
+                "clock": f"{(m // 60) % 24:02d}:{m % 60:02d}"}
+
+
+clock = Clock()
+db.init()
+db.seed_simulations()
+match_id = db.new_live_match(time.time(), clock.whistle_clock)
 
 
 # --- Modèles de requêtes -----------------------------------------------------
 class SlotRequest(BaseModel):
-    train_time: Optional[str] = Field(None, description="Heure du train, format HH:MM, ou vide")
+    train_time: Optional[str] = Field(None, pattern=r"^(([01]?\d|2[0-3]):[0-5]\d)?$",
+                                      description="Heure du train, format HH:MM, ou vide")
     reduced_mobility: bool = False
     group_size: int = Field(1, ge=1, le=20)
     choice: str = Field("now", pattern="^(now|stay|walk)$")
-    destination: Optional[str] = Field(None, description="Hbf, P+R Ost ou Innenstadt")
+    destination: Optional[str] = Field(None, description=" / ".join(DESTINATIONS))
     lang: str = Field("de", pattern="^(de|en)$")
 
 
@@ -61,8 +107,12 @@ class ReportRequest(BaseModel):
 
 class CountRequest(BaseModel):
     stop: str
-    waiting: Optional[int] = Field(None, ge=0, description="Personnes qui attendent")
-    boardings: Optional[int] = Field(None, ge=0, description="Montées depuis le dernier envoi")
+    waiting: Optional[int] = Field(None, ge=0, description="Personnen, die warten")
+    boardings: Optional[int] = Field(None, ge=0, description="Einstiege seit der letzten Meldung")
+
+
+class CountBatch(BaseModel):
+    counts: List[CountRequest] = Field(..., max_length=len(STOPS) * 2)
 
 
 class PoliceRequest(BaseModel):
@@ -73,8 +123,38 @@ class PoliceRequest(BaseModel):
     open_stop: Optional[str] = None
 
 
+class ResetRequest(BaseModel):
+    whistle: Optional[str] = Field(None, pattern=r"^([01]?\d|2[0-3]):[0-5]\d$", description="Abpfiff, z. B. 17:20")
+    speed: float = Field(1.0, ge=0.5, le=60, description="10 = 1 echte Minute entspricht 10 Spielminuten")
+
+
 # --- Anti-abus : un signalement « Arrêt bondé » toutes les 2 min par appareil --
+REPORT_COOLDOWN_S = 120
 _last_report: dict[str, float] = {}
+
+
+def _client_key(request: Request) -> str:
+    """Adresse de l'appareil. Derrière ngrok, request.client.host est l'adresse de ngrok
+    pour TOUS les fans : on lit donc d'abord l'en-tête X-Forwarded-For.
+    Gardée seulement en mémoire, jamais écrite dans la base."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "?"
+
+
+def _check_police(request: Request) -> None:
+    if POLICE_KEY and not hmac.compare_digest(request.headers.get("x-police-key", ""), POLICE_KEY):
+        raise HTTPException(401, "Polizei-Schlüssel fehlt oder ist falsch / police key missing or wrong")
+
+
+def _public_base(request: Request) -> str:
+    """Adresse publique (ngrok) pour les QR codes : PUBLIC_URL, sinon les en-têtes du proxy."""
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
 
 
 # --- Pages -----------------------------------------------------------------
@@ -88,21 +168,56 @@ def dashboard_page():
     return FileResponse(STATIC / "dashboard.html")
 
 
+@app.get("/qr", include_in_schema=False)
+def qr_page():
+    return FileResponse(STATIC / "qr.html")
+
+
+@app.get("/qr/{target}.png", include_in_schema=False)
+def qr_png(target: str, request: Request, key: str = ""):
+    """QR code vers la page fan (public) ou le tableau de bord (clé police exigée si POLICE_KEY est défini)."""
+    import qrcode
+    from qrcode.constants import ERROR_CORRECT_M
+
+    base = _public_base(request)
+    if target == "fan":
+        url = base + "/"
+    elif target == "dashboard":
+        if POLICE_KEY and not hmac.compare_digest(key, POLICE_KEY):
+            raise HTTPException(401, "Polizei-Schlüssel fehlt oder ist falsch")
+        url = base + "/dashboard" + (f"#key={key}" if key else "")
+    else:
+        raise HTTPException(404, "Unknown QR target")
+    qr = qrcode.QRCode(error_correction=ERROR_CORRECT_M, box_size=12, border=2)
+    qr.add_data(url)
+    img = qr.make_image(fill_color="#141414", back_color="#FFFFFF")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 # --- API -------------------------------------------------------------------
 @app.get("/api/stops")
 def list_stops():
     return [{"id": k, **v} for k, v in STOPS.items()]
 
 
+@app.get("/api/clock")
+def get_clock():
+    return {**clock.as_dict(), "match_id": match_id}
+
+
 @app.post("/api/slot")
 def get_slot(req: SlotRequest):
     result = state.assign_slot(
-        train_time=req.train_time, reduced_mobility=req.reduced_mobility,
-        group_size=req.group_size, choice=req.choice, destination=req.destination, lang=req.lang,
+        train_time=req.train_time, reduced_mobility=req.reduced_mobility, group_size=req.group_size,
+        choice=req.choice, destination=req.destination, lang=req.lang, now=clock.minute_of_day(),
     )
-    with db() as con:
-        con.execute("INSERT INTO slots VALUES (?,?,?,?,?)",
-                    (time.time(), result["status"], result.get("stop"), result.get("departure"), req.group_size))
+    with db.connect() as con:
+        con.execute("INSERT INTO slots (match_id, ts, minute, status, stop_id, departure, group_size) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (match_id, time.time(), clock.minutes_since_whistle(), result["status"],
+                     result.get("stop"), result.get("departure"), req.group_size))
     return result
 
 
@@ -110,51 +225,100 @@ def get_slot(req: SlotRequest):
 def report(req: ReportRequest, request: Request):
     if req.stop not in STOPS:
         raise HTTPException(404, "Unknown stop")
-    key = request.client.host if request.client else "?"
-    if time.time() - _last_report.get(key, 0) < 120:
+    key = _client_key(request)
+    now = time.time()
+    if now - _last_report.get(key, 0) < REPORT_COOLDOWN_S:
         return {"ok": False, "message": "Danke, schon gemeldet! / Thanks, already reported!"}
-    _last_report[key] = time.time()
+    # on oublie les anciens appareils pour que la mémoire ne grossisse pas pendant le match
+    for k in [k for k, t in _last_report.items() if now - t >= REPORT_COOLDOWN_S]:
+        del _last_report[k]
+    _last_report[key] = now
     state.report_crowded(req.stop)
-    with db() as con:
-        con.execute("INSERT INTO reports VALUES (?,?)", (time.time(), req.stop))
+    with db.connect() as con:
+        con.execute("INSERT INTO reports (match_id, ts, minute, stop_id) VALUES (?,?,?,?)",
+                    (match_id, now, clock.minutes_since_whistle(), req.stop))
     return {"ok": True, "message": "Danke! / Thanks!"}
+
+
+def _store_counts(items: List[CountRequest]) -> None:
+    for c in items:
+        if c.stop not in STOPS:
+            raise HTTPException(404, f"Unknown stop {c.stop}")
+    now, minute = time.time(), clock.minutes_since_whistle()
+    for c in items:
+        state.set_count(c.stop, waiting=c.waiting, boardings=c.boardings)
+    with db.connect() as con:
+        con.executemany("INSERT INTO counts (match_id, ts, minute, stop_id, waiting, boardings) VALUES (?,?,?,?,?,?)",
+                        [(match_id, now, minute, c.stop, c.waiting, c.boardings) for c in items])
 
 
 @app.post("/api/count")
 def count(req: CountRequest):
-    """Appelé par la simulation (simulation/fake_counts.py) ou par le boîtier KL-Notnetz."""
-    if req.stop not in STOPS:
-        raise HTTPException(404, "Unknown stop")
-    state.set_count(req.stop, waiting=req.waiting, boardings=req.boardings)
-    with db() as con:
-        con.execute("INSERT INTO counts VALUES (?,?,?,?)", (time.time(), req.stop, req.waiting, req.boardings))
+    """Appelé par le boîtier KL-Notnetz (un arrêt à la fois)."""
+    _store_counts([req])
     return {"ok": True}
 
 
+@app.post("/api/counts")
+def counts(req: CountBatch):
+    """Plusieurs arrêts en une requête (simulation/fake_counts.py)."""
+    _store_counts(req.counts)
+    return {"ok": True, "stored": len(req.counts)}
+
+
 @app.post("/api/police")
-def police(req: PoliceRequest):
-    """Interrupteurs réservés à la police / la ville. (Pour la démo : pas d'authentification.)"""
+def police(req: PoliceRequest, request: Request):
+    """Interrupteurs réservés à la police / la ville. Clé exigée si POLICE_KEY est défini dans .env."""
+    _check_police(request)
+    events = []
     if req.kantstrasse_closed is not None:
         state.kantstrasse_closed = req.kantstrasse_closed
+        events.append(("kantstrasse_closed", str(req.kantstrasse_closed)))
     if req.info_only is not None:
         state.info_only = req.info_only
+        events.append(("info_only", str(req.info_only)))
     if req.bus_lane is not None:
         state.bus_lane = req.bus_lane
+        events.append(("bus_lane", str(req.bus_lane)))
     if req.close_stop in STOPS:
         state.closed_stops.add(req.close_stop)
+        events.append(("close_stop", req.close_stop))
     if req.open_stop in STOPS:
         state.closed_stops.discard(req.open_stop)
+        events.append(("open_stop", req.open_stop))
+    if events:
+        with db.connect() as con:
+            con.executemany("INSERT INTO police_events (match_id, ts, minute, action, value) VALUES (?,?,?,?,?)",
+                            [(match_id, time.time(), clock.minutes_since_whistle(), a, v) for a, v in events])
     return state.dashboard()["police"]
+
+
+@app.get("/api/police/check")
+def police_check(request: Request):
+    """Le tableau de bord vérifie la clé avant d'afficher les commandes."""
+    _check_police(request)
+    return {"ok": True, "protected": bool(POLICE_KEY)}
 
 
 @app.get("/api/dashboard")
 def dashboard():
-    return state.dashboard()
+    return {**state.dashboard(), "clock": clock.as_dict(), "protected": bool(POLICE_KEY)}
+
+
+@app.get("/api/history")
+def history():
+    """Courbes pour les graphiques : direct (par arrêt), référence SANS et prévision AVEC Betze-Takt, créneaux."""
+    return {**db.history(match_id), "clock": clock.as_dict()}
 
 
 @app.post("/api/reset")
-def reset():
-    """Remet la démo à zéro."""
-    global state
+def reset(request: Request, req: Optional[ResetRequest] = None):
+    """Remet la démo à zéro et démarre un nouveau match (horloge de démo)."""
+    global state, clock, match_id
+    _check_police(request)
+    req = req or ResetRequest()
+    clock = Clock(req.whistle, req.speed)
     state = State()
-    return {"ok": True}
+    _last_report.clear()
+    match_id = db.new_live_match(time.time(), clock.whistle_clock)
+    return {"ok": True, "match_id": match_id, "clock": clock.as_dict()}

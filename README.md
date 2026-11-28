@@ -6,8 +6,8 @@
 > Après un match au Betze, tout le monde part en même temps et attend des heures sa navette.
 > **Betze-Takt étale les départs** : ceux qui ont un train ou une mobilité réduite passent en premier,
 > les autres partent maintenant, restent 30 min avec le **Bleib-Bonus**, ou descendent à pied.
-> **Mêmes navettes, un tiers d'attente en moins, et les prioritaires partent en 9 min au lieu de 33.**
-> Avec une voie réservée aux navettes (décision police / ville), l'attente tombe à 10 min.
+> **Mêmes navettes, un tiers d'attente en moins, et les prioritaires partent en premier.**
+> Avec une voie réservée aux navettes (décision police / ville), l'attente tombe sous 10 min.
 
 - 📋 Tâches : onglet **Issues** de ce dépôt
 - 🖥️ Présentation : https://claude.ai/artifact/SJHTp4jrjd2Xipdre6sPbv
@@ -18,72 +18,102 @@
 pip install -r requirements.txt
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
+La base SQLite `betze_takt.db` est créée et remplie toute seule au démarrage (schéma : `db/schema.sql`).
 
 | Adresse | Contenu |
 |---|---|
-| http://localhost:8000/ | Page fan (téléphone) |
-| http://localhost:8000/dashboard | Tableau de bord police / ville / SWK |
+| http://localhost:8000/ | Page fan (téléphone) : animations au scroll et au curseur, carte live des 10 arrêts, créneau |
+| http://localhost:8000/dashboard | Lagebild police / ville / SWK : graphiques dans le temps, 10 arrêts, commandes |
+| http://localhost:8000/qr | QR codes à projeter ou imprimer (fans = public, police = avec clé) |
 | http://localhost:8000/docs | Documentation interactive de l'API |
 
 ### Pour la démo devant le jury
 
 ```bash
+# .env : POLICE_KEY=<un mot de passe>  (protège les commandes police et le QR police)
 # Terminal 1 : l'API
 uvicorn backend.main:app --host 0.0.0.0 --port 8000
 # Terminal 2 : URL publique (ne plus fermer ensuite !)
 ngrok http 8000
-# Terminal 3 : faux comptages pour animer le tableau de bord
-python3 simulation/fake_counts.py
-# QR code avec l'URL ngrok
-python3 tools/make_qr.py https://xxxx.ngrok-free.app
+# Terminal 3 : nouveau match, 1 min réelle = 10 min de match, comptages réalistes aux 10 arrêts
+python simulation/fake_counts.py --reset --speed 10
+# QR codes : ouvrir https://xxxx.ngrok-free.app/qr  (ou : python tools/make_qr.py https://xxxx.ngrok-free.app)
 ```
 
-Remettre la démo à zéro : `curl -X POST http://localhost:8000/api/reset`
+Remettre la démo à zéro : bouton « Neustart » du tableau de bord, ou `python simulation/fake_counts.py --reset`.
 
 ### Scénario de démo (environ 3 min)
 
-Avant le pitch : API + ngrok lancés, `curl -X POST …/api/reset`, `/dashboard` ouvert sur l'ordinateur
-projeté, QR code affiché. **Ne lancer `fake_counts.py` qu'au moment indiqué** (le pic arrive 40 s après).
+Avant le pitch : API + ngrok lancés, `/dashboard#key=…` ouvert sur l'ordinateur projeté, `/qr` affiché.
+**Ne lancer `fake_counts.py` qu'au moment indiqué.** Avec `--speed 20`, 1 s réelle = 20 s de match :
+le pic (minute 25 à 50 après le coup de sifflet) arrive environ 1 min 15 après le lancement.
 
 | Moment | Qui | Action | Ce que le jury voit |
 |---|---|---|---|
-| 0:00 | Yann | Le problème : 6 000 fans partent en même temps, jusqu'à 65 min d'attente | Diapositive |
-| 0:30 | Yvan | Montre le QR code : le jury scanne avec son téléphone | Page fan |
-| 0:45 | Yvan | Sur son téléphone : train à 17:45 → créneau prioritaire | « Du erreichst deinen Zug » |
-| 1:00 | Yann | Lance `python3 simulation/fake_counts.py https://xxxx.ngrok-free.app` | Les files montent |
+| 0:00 | Yann | Le problème : ~11 000 fans en bus partent en même temps, ~32 min d'attente en moyenne | Diapositive |
+| 0:30 | Yvan | Montre le QR code : le jury scanne avec son téléphone | Page fan (photos, carte live) |
+| 0:45 | Yvan | Sur son téléphone : train à 18:12 → créneau prioritaire | « Du erreichst deinen Zug » |
+| 1:00 | Yann | Lance `python simulation/fake_counts.py https://xxxx.ngrok-free.app --reset --speed 20` | Les files montent, la courbe live démarre |
 | 1:15 | Yann | Explique les 3 choix : partir maintenant, Bleib-Bonus, à pied | Page fan |
-| 1:40 | Yann | L'arrêt B passe au **rouge** | Alerte + 3 recommandations |
-| 1:55 | Yann | Clique **Voie réservée aux navettes** (rôle de la police) | Bouton « Oui » |
-| 2:10 | Yann | Les files fondent, B repasse à l'orange, les recommandations disparaissent | Tableau de bord |
-| 2:30 | Yann | Chiffres de la simulation (`simulation/resultats.md`) + **limites** | Diapositive |
+| 1:40 | Yann | **A Kantstraße** et **J Hauptbahnhof** passent au **rouge** | Alerte + recommandations |
+| 1:55 | Yann | Clique **Busspur für Shuttles** (rôle de la police) | Bouton « Ja », entrée dans le journal |
+| 2:10 | Yann | Les files fondent, la courbe live passe sous les deux simulations | Graphique « Wartende über die Zeit » |
+| 2:30 | Yann | Chiffres de la simulation (`simulation/resultats.md`, `python -m simulation.crowd`) + **limites** | Diapositive |
 
 Phrases clés : « mêmes navettes, un tiers d'attente en moins » ; « l'application ne règle pas les voitures,
 elle donne à la police les chiffres pour ouvrir la voie réservée » ; « ce sont des hypothèses, pas des mesures ».
 
-Si quelque chose casse : `curl -X POST …/api/reset`, relancer `fake_counts.py`, et montrer les graphiques.
+Si quelque chose casse : bouton « Neustart », relancer `fake_counts.py`, et montrer les graphiques.
 
 ## Structure
 
 ```
-backend/scheduler.py    Logique : créneaux, priorités, état des arrêts (sans dépendance, testable seule)
-backend/main.py         API FastAPI + journal SQLite (aucune donnée personnelle)
-static/fan.html         Page fan : DE/EN, train, mobilité réduite, groupe, 3 choix, « Arrêt bondé »
-static/dashboard.html   Tableau de bord : arrêts, alertes, recommandations, commandes police
-simulation/simulate.py  Simulation avant / après (courbes pour la présentation)
-simulation/fake_counts.py  Faux comptages pour la démo
-tools/make_qr.py        QR code de la page fan
+backend/scheduler.py    Logique : 10 arrêts, créneaux, priorités, file d'attente, recommandations (sans dépendance)
+backend/main.py         API FastAPI, horloge de démo, QR codes, clé police
+backend/db.py           Accès SQLite : création, courbes simulées, historique pour les graphiques
+db/schema.sql           Schéma SQL (tables + vues) — aucune donnée personnelle
+db/queries.sql          Requêtes utiles : sqlite3 betze_takt.db < db/queries.sql
+db/seed.py              python -m db.seed : crée la base et calcule les courbes SANS / AVEC Betze-Takt
+simulation/crowd.py     Modèle de foule minute par minute (hypothèses en haut du fichier)
+simulation/fake_counts.py  Comptages en direct pour la démo (suit l'horloge de démo)
+simulation/simulate.py  Ancienne simulation avant / après (graphiques matplotlib)
+static/fan.html         Page fan (DE/EN)
+static/dashboard.html   Lagebild (DE/EN, Chart.js)
+static/qr.html          Page des QR codes
+static/img/             Photos (voir static/img/CREDITS.md : droits à vérifier)
+tools/make_qr.py        QR codes en PNG, hors ligne
 ```
+
+## Les 10 arrêts
+
+| | Arrêt | Vers | Type | Source |
+|---|---|---|---|---|
+| A | Kantstraße (Tankstelle) | P+R KL-Ost / Schweinsdell | Shuttle SWK | swk-kl.de |
+| B | Fritz-Walter-Str. / Hegelstraße | P+R Uni (Bremerstraße/Dunkeltälchen) | Shuttle SWK | swk-kl.de + presse |
+| C | Stadion Nord | Hauptbahnhof | Sonderbus | hypothèse |
+| D | Betzenberg | Stadtmitte | Linie 105 | arrêt réel |
+| E | Lassallestraße | Hauptbahnhof | Linie 105 | arrêt réel |
+| F | Leibnizstraße | Stadtmitte | Linie 107 | arrêt réel |
+| G | Voltairestraße | Universität | Linie 106 | arrêt réel |
+| H | Barbarossastraße | Stadtmitte | Linie 102 | hypothèse |
+| I | Trippstadter Straße | Universität | Linie 115 | arrêt réel |
+| J | Hauptbahnhof (Busbahnhof) | Stadtmitte | Linien 102/105/107 | swk-kl.de |
+
+Coordonnées, numéros de ligne, fréquences et capacités sont **approximatifs** : à vérifier avec le plan SWK avant toute utilisation réelle.
 
 ## API
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
-| POST | `/api/slot` | `train_time` (HH:MM ou vide), `reduced_mobility`, `group_size`, `choice` (now/stay/walk), `destination`, `lang` → navette, arrêt, heure, bonus |
+| POST | `/api/slot` | `train_time` (HH:MM ou vide), `reduced_mobility`, `group_size`, `choice` (now/stay/walk), `destination`, `lang` → arrêt, ligne, heure, bonus |
 | POST | `/api/report` | Bouton « Arrêt bondé » (`stop`), limité à 1 toutes les 2 min par appareil |
-| POST | `/api/count` | Comptage par arrêt (`stop`, `waiting`, `boardings`) — simulation ou boîtier KL-Notnetz |
-| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` |
-| GET | `/api/dashboard` | Arrêts, files, recommandations, indicateurs |
-| POST | `/api/reset` | Remise à zéro de la démo |
+| POST | `/api/count` · `/api/counts` | Comptage d'un arrêt, ou de plusieurs (`counts: [...]`) — boîtier KL-Notnetz ou simulation |
+| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` (en-tête `X-Police-Key` si `POLICE_KEY`) |
+| GET | `/api/dashboard` | Arrêts, files, recommandations (`actions`), indicateurs, horloge |
+| GET | `/api/history` | Courbes : direct par arrêt, référence SANS et prévision AVEC Betze-Takt, créneaux par 5 min, journal police |
+| GET | `/api/clock` | Horloge de démo (minute après le coup de sifflet) |
+| POST | `/api/reset` | Nouveau match : `whistle` (HH:MM), `speed` (1 à 60) |
+| GET | `/qr/fan.png` · `/qr/dashboard.png?key=…` | QR codes |
 
 ## Ordre de priorité
 
@@ -93,12 +123,15 @@ tools/make_qr.py        QR code de la page fan
 4. **Les autres** → l'arrêt le moins chargé ; Bleib-Bonus = départ 30 min plus tard
 
 La police garde la main : fermer un arrêt, Kantstraße fermée (détour), voie réservée aux navettes
-(les navettes évitent les bouchons : −10 min par trajet), mode information seulement.
+(les bus évitent les bouchons : −10 min par trajet), mode information seulement.
 
 ## Nos hypothèses (simulation)
 
-Toutes en haut de `simulation/simulate.py` : 6 000 fans en navette, 20 navettes de 80 places,
-aller-retour de 20 min sans bouchon (jusqu'à +150 % au pic), 10 % à pied et 30 % de Bleib-Bonus
-avec Betze-Takt. **Ce sont des hypothèses de démonstration, pas des mesures** : à dire au jury.
-Résultats, test de robustesse et limites : `simulation/resultats.md`. Betze-Takt seul ne réduit pas
-les bouchons (les voitures saturent la route) ; le gain vient de l'étalement des départs et de la priorité.
+Toutes en haut de `simulation/crowd.py` et de `backend/scheduler.py` : ~46 000 spectateurs, ~11 000 rentrent en bus,
+shuttles SWK de 110 places toutes les 3 min, lignes renforcées toutes les 3 à 8 min, bouchons jusqu'à x2,3 au pic,
+avec Betze-Takt 10 % à pied, 30 % de Bleib-Bonus et 25 % de fans « egal » envoyés vers l'arrêt le moins chargé.
+Résultat : attente moyenne ~32 min → ~20 min, pic 7 300 → 4 000 personnes qui attendent.
+Avec en plus la voie réservée aux navettes : ~7 min. Ancienne simulation (6 000 fans, 3 arrêts) avec test de
+robustesse : `simulation/simulate.py` et `simulation/resultats.md`. Betze-Takt seul ne réduit pas les bouchons
+(les voitures saturent la route) ; le gain vient de l'étalement des départs, de la priorité et de la voie réservée.
+**Ce sont des hypothèses de démonstration, pas des mesures** : à dire au jury.

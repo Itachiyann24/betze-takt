@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Betze-Takt · QR-Codes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root { --red:#B5121B; --ink:#141414; --paper:#F3EFE6; --soft:#5A5550;
+          --display:"Anton", Impact, sans-serif; --hand:"Caveat", cursive; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--paper); color:var(--ink); }
+  header { background:var(--red); color:#fff; padding:18px 20px 22px; }
+  h1 { font-family:var(--display); font-weight:400; font-size:42px; margin:0; text-transform:uppercase; letter-spacing:1px; }
+  header p { font-family:var(--hand); font-size:24px; margin:4px 0 0; }
+  main { max-width:960px; margin:0 auto; padding:24px 16px; display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:22px; }
+  .qr { background:#fff; padding:22px; text-align:center; box-shadow:6px 6px 0 var(--ink); }
+  .qr.police { box-shadow:6px 6px 0 var(--red); }
+  .qr h2 { font-family:var(--display); font-weight:400; font-size:30px; text-transform:uppercase; margin:0 0 4px; }
+  .qr .who { font-family:var(--hand); font-size:24px; color:var(--red); margin:0 0 12px; }
+  .qr img { width:100%; max-width:300px; aspect-ratio:1; image-rendering:pixelated; margin:0 auto; display:block; }
+  .qr .url { font-size:13px; color:var(--soft); word-break:break-all; margin-top:10px; }
+  .qr a.dl { display:inline-block; margin-top:10px; font-weight:700; color:var(--ink); }
+  .warn { background:var(--ink); color:#fff; padding:10px 12px; font-size:14px; text-align:left; margin-top:12px; border-left:6px solid var(--red); }
+  .tips { grid-column:1 / -1; font-size:14px; color:var(--soft); line-height:1.6; }
+  code { background:#fff; padding:1px 5px; }
+  .keybox { display:flex; gap:8px; margin-top:8px; }
+  .keybox input { flex:1; padding:8px; border:2px solid var(--ink); }
+  .keybox button { padding:8px 12px; border:2px solid var(--ink); background:var(--ink); color:#fff; font-weight:700; }
+  .hide { display:none !important; }
+  @media print { header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .tips, .noprint { display:none; } .qr { box-shadow:none; border:3px solid var(--ink); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Betze-Takt</h1>
+  <p>Scannen – keine App, kein Konto, keine persönlichen Daten.</p>
+</header>
+<main>
+  <div class="qr">
+    <h2>Fans</h2>
+    <p class="who">Deine Abfahrt nach dem Spiel</p>
+    <img id="img-fan" alt="QR-Code zur Fan-Seite">
+    <div class="url" id="url-fan"></div>
+    <a class="dl noprint" id="dl-fan" download="betze-takt-fans.png">PNG herunterladen</a>
+  </div>
+
+  <div class="qr police">
+    <h2>Polizei · Stadt · SWK</h2>
+    <p class="who">Lagebild mit Grafiken</p>
+    <div id="police-locked" class="noprint">
+      <p>Der Polizei-QR-Code enthält den Schlüssel und wird nur mit Schlüssel angezeigt.</p>
+      <div class="keybox"><input id="key" type="password" autocomplete="off" aria-label="Polizei-Schlüssel"><button onclick="unlock()">Anzeigen</button></div>
+    </div>
+    <div id="police-open" class="hide">
+      <img id="img-dashboard" alt="QR-Code zum Polizei-Lagebild">
+      <div class="url" id="url-dashboard"></div>
+      <a class="dl noprint" id="dl-dashboard" download="betze-takt-polizei.png">PNG herunterladen</a>
+      <div class="warn">Nicht öffentlich aushängen: Wer diesen Code scannt, kann Haltestellen sperren.</div>
+    </div>
+  </div>
+
+  <div class="tips">
+    <b>So geht's:</b> 1. <code>uvicorn backend.main:app --host 0.0.0.0 --port 8000</code> 2. <code>ngrok http 8000</code>
+    3. Diese Seite über die <b>ngrok-Adresse</b> öffnen (<code>https://….ngrok-free.app/qr</code>) – dann zeigen die Codes auf die öffentliche Adresse.
+    Oder <code>PUBLIC_URL=https://….ngrok-free.app</code> in <code>.env</code> eintragen. Seite drucken: Strg+P.
+  </div>
+</main>
+<script>
+const base = location.origin;
+function $(id) { return document.getElementById(id); }
+// target: "fan" (public) or "dashboard" (police, key required when POLICE_KEY is set)
+function showQr(target, key) {
+  const src = `/qr/${target}.png` + (key ? `?key=${encodeURIComponent(key)}` : "");
+  $("img-" + target).src = src;
+  $("dl-" + target).href = src;
+}
+showQr("fan");
+$("url-fan").textContent = base + "/";
+
+async function tryPolice(k) {
+  try {
+    const r = await fetch("/api/police/check", { headers: k ? { "X-Police-Key": k } : {} });
+    if (!r.ok) return false;
+    const info = await r.json();
+    showQr("dashboard", info.protected ? k : "");
+    $("url-dashboard").textContent = base + "/dashboard" + (info.protected ? "#key=•••" : "");
+    $("police-locked").classList.add("hide");
+    $("police-open").classList.remove("hide");
+    return true;
+  } catch (e) { return false; }
+}
+async function unlock() {
+  const k = $("key").value.trim();
+  if (await tryPolice(k)) { try { sessionStorage.setItem("betze-police-key", k); } catch (e) {} }
+  else alert("Schlüssel falsch.");
+}
+let key = new URLSearchParams(location.hash.slice(1)).get("key") || "";
+try { key = key || sessionStorage.getItem("betze-police-key") || ""; } catch (e) {}
+tryPolice(key);
+</script>
+</body>
+</html>
