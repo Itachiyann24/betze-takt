@@ -25,6 +25,13 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 DB = ROOT / "betze_takt.db"
 
+# Fail fast: refuse to start if the configuration is broken.
+for _page in ("fan.html", "dashboard.html"):
+    if not (STATIC / _page).is_file():
+        raise RuntimeError(f"Missing static page: {STATIC / _page}")
+if not STOPS:
+    raise RuntimeError("No shuttle stop configured in backend/scheduler.py")
+
 app = FastAPI(title="Betze-Takt", description="Étaler les départs après les matchs au Betze")
 state = State()
 
