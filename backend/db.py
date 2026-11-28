@@ -1,6 +1,7 @@
 """Accès à la base SQLite (schéma : db/schema.sql). Aucune donnée personnelle."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -10,14 +11,14 @@ from .scheduler import STOPS
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "db" / "schema.sql"
-DEFAULT_DB = ROOT / "betze_takt.db"
-SCHEMA_VERSION = 2
+DEFAULT_DB = Path(os.environ.get("BETZE_DB", ROOT / "betze_takt.db"))   # BETZE_DB : autre fichier (tests)
+SCHEMA_VERSION = 3
 
 
 @contextmanager
-def connect(path: Path = DEFAULT_DB):
+def connect(path: Path | None = None):
     """Ouvre la base, valide les écritures, puis FERME la connexion."""
-    con = sqlite3.connect(path)
+    con = sqlite3.connect(path or DEFAULT_DB)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     try:
@@ -27,8 +28,9 @@ def connect(path: Path = DEFAULT_DB):
         con.close()
 
 
-def init(path: Path = DEFAULT_DB) -> None:
+def init(path: Path | None = None) -> None:
     """Crée les tables. Une ancienne base (autre version du schéma) est recréée : ce ne sont que des données de démo."""
+    path = path or DEFAULT_DB
     with connect(path) as con:
         version = con.execute("PRAGMA user_version").fetchone()[0]
     if version not in (0, SCHEMA_VERSION) or (version == 0 and _has_tables(path)):
@@ -47,7 +49,7 @@ def _has_tables(path: Path) -> bool:
         return con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0] > 0
 
 
-def seed_simulations(path: Path = DEFAULT_DB, force: bool = False) -> None:
+def seed_simulations(path: Path | None = None, force: bool = False) -> None:
     """Enregistre les deux courbes simulées (SANS et AVEC Betze-Takt) si elles n'existent pas encore."""
     from simulation.crowd import ATTENDANCE, simulate   # import ici : la simulation dépend du scheduler
 
@@ -73,7 +75,7 @@ def seed_simulations(path: Path = DEFAULT_DB, force: bool = False) -> None:
             )
 
 
-def new_live_match(whistle_ts: float, whistle_clock: str, path: Path = DEFAULT_DB) -> int:
+def new_live_match(whistle_ts: float, whistle_clock: str, path: Path | None = None) -> int:
     with connect(path) as con:
         cur = con.execute(
             "INSERT INTO matches (label, kind, whistle_ts, whistle_clock, created_ts) VALUES (?,?,?,?,?)",
@@ -82,7 +84,7 @@ def new_live_match(whistle_ts: float, whistle_clock: str, path: Path = DEFAULT_D
         return cur.lastrowid
 
 
-def history(match_id: int, path: Path = DEFAULT_DB) -> dict:
+def history(match_id: int, path: Path | None = None) -> dict:
     """Tout ce qu'il faut pour les graphiques du tableau de bord."""
     with connect(path) as con:
         live = con.execute(
@@ -101,7 +103,11 @@ def history(match_id: int, path: Path = DEFAULT_DB) -> dict:
             "SELECT bucket, kind, fans FROM v_slots_per_5min WHERE match_id = ? ORDER BY bucket", (match_id,)
         ).fetchall()
         events = con.execute(
-            "SELECT minute, action, value FROM police_events WHERE match_id = ? ORDER BY ts", (match_id,)
+            "SELECT minute, action, value, admin FROM police_events WHERE match_id = ? ORDER BY ts", (match_id,)
+        ).fetchall()
+        recent = con.execute(
+            "SELECT minute, status, stop_id, departure, group_size FROM slots WHERE match_id = ? ORDER BY ts DESC LIMIT 12",
+            (match_id,),
         ).fetchall()
 
     minutes = sorted({r["minute"] for r in live})
@@ -128,4 +134,5 @@ def history(match_id: int, path: Path = DEFAULT_DB) -> dict:
         **sims,
         "slots": {"buckets": buckets, **by_kind},
         "events": [dict(e) for e in events],
+        "recent_slots": [dict(r) for r in recent],   # les dernières demandes des fans (anonymes)
     }

@@ -159,6 +159,11 @@
   .ticket.warn { background: var(--noise), var(--ink); }
   .ticket .hand { font-family:var(--hand); font-size:27px; font-weight:700; line-height:1.15; margin:0 0 6px; }
   .ticket.warn .hand { color:var(--warn); }
+  .ticketlive { background:var(--white); border:2px solid var(--ink); padding:12px 14px; margin:-4px 0 14px; font-size:15px; line-height:1.4; }
+  .ticketlive .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#ff4a4a; margin-right:6px; animation: pulse 1.6s infinite; }
+  .ticketlive.alert { background:var(--ink); color:var(--white); border-color:var(--ink); border-left:8px solid var(--red); font-weight:600; }
+  .ticketlive button { display:block; width:100%; margin-top:10px; padding:12px; border:0; background:var(--red); color:#fff;
+                       font-family:var(--display); font-size:20px; letter-spacing:1px; text-transform:uppercase; }
   .ticket .kicker { font-size:12px; letter-spacing:2px; text-transform:uppercase; opacity:.85; margin-top:10px; }
   .slot { font-family:var(--display); font-size:84px; line-height:1; letter-spacing:2px; margin:4px 0; }
   .stopname { font-family:var(--display); font-size:24px; text-transform:uppercase; letter-spacing:1px; }
@@ -323,6 +328,7 @@
           <div class="detail" id="r-detail"></div>
         </div>
       </div>
+      <div class="ticketlive hide" id="r-live" aria-live="polite"></div>
       <button class="crowd" id="crowd-btn" onclick="reportCrowded()" data-t="crowded">Haltestelle überfüllt melden</button>
       <button class="go back" onclick="restart()" data-t="again">← Zurück</button>
     </div>
@@ -353,6 +359,9 @@
 const T = {
   de: { tag:"Nach dem Spiel · Betze", tagline:"Gleiche Busse, weniger Stau – alle schneller daheim.", cta:"Meine Abfahrt →", scroll:"Scrollen",
         live:"LIVE · {n} warten · Ø {w} Min.", live_off:"LIVE · keine Verbindung",
+        tl_live:"Live an Haltestelle {id}: {n} warten · {lv}", tl_lane:"Die Polizei hat die Busspur geöffnet – die Shuttles fahren schneller.",
+        tl_closed:"Achtung: Die Polizei hat Haltestelle {id} gesperrt.", tl_info:"Achtung: Die Polizei hat auf Nur-Info umgestellt. Bitte folge den Durchsagen im Stadion.",
+        tl_new:"Neue Abfahrt holen",
         how_eyebrow:"So funktioniert's", how_title:"Nicht alle auf einmal.",
         how_lead:"Nach dem Abpfiff wollen über 10.000 Fans gleichzeitig in die Busse. Betze-Takt verteilt die Abfahrten – wie Kassen im Supermarkt: gleiche Kassen, aber die Leute kommen nach und nach.",
         stamp:"Von Fans, für Fans",
@@ -384,6 +393,9 @@ const T = {
         footer:"Betze-Takt · 42-Hackathon Kaiserslautern · Keine App, kein Konto, keine persönlichen Daten.", photos:"Fotos:", locale:"de-DE" },
   en: { tag:"After the match · Betze", tagline:"Same buses, less traffic – everyone home faster.", cta:"My departure →", scroll:"Scroll",
         live:"LIVE · {n} waiting · avg {w} min", live_off:"LIVE · no connection",
+        tl_live:"Live at stop {id}: {n} waiting · {lv}", tl_lane:"Police opened the reserved shuttle lane – shuttles are faster now.",
+        tl_closed:"Warning: police closed stop {id}.", tl_info:"Warning: police switched to information only. Please follow the stadium announcements.",
+        tl_new:"Get a new departure",
         how_eyebrow:"How it works", how_title:"Not everyone at once.",
         how_lead:"After the final whistle more than 10,000 fans want a bus at the same moment. Betze-Takt spreads the departures – like supermarket checkouts: same checkouts, but people arrive bit by bit.",
         stamp:"By fans, for fans",
@@ -554,7 +566,29 @@ function renderMap() {
 
 function selectStop(id) { selected = id; renderLive(); }
 
+// Live link between the fan's ticket and the police dashboard (same /api/dashboard data, every 5 s)
+function renderTicketLive() {
+  const box = $("r-live");
+  if (!lastResult || !live || $("result").style.display !== "block") { box.classList.add("hide"); return; }
+  const s = lastStop ? live.stops.find(x => x.id === lastStop) : null;
+  let html = "", alert = false;
+  if (live.police.info_only && lastResult.status !== "info_only") {
+    alert = true; html = esc(T[lang].tl_info);
+  } else if (s && s.level === "closed") {
+    alert = true;
+    html = `${esc(tr("tl_closed", { id: s.id }))}<button onclick="newSlot()">${esc(T[lang].tl_new)}</button>`;
+  } else if (s) {
+    html = `<span class="dot"></span>${esc(tr("tl_live", { id: s.id, n: s.waiting.toLocaleString(T[lang].locale), lv: T[lang]["lv_" + s.level] }))}`
+         + (live.police.bus_lane ? `<br>${esc(T[lang].tl_lane)}` : "");
+  }
+  box.classList.toggle("hide", !html);
+  box.classList.toggle("alert", alert);
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }   // keep the button stable between refreshes
+}
+function newSlot() { restart(); getSlot(); }
+
 function renderLive() {
+  renderTicketLive();
   if (!live) { $("live-chip-text").textContent = T[lang].live_off; return; }
   const loc = T[lang].locale;
   $("live-chip-text").textContent = tr("live", { n: live.kpi.waiting.toLocaleString(loc), w: live.kpi.avg_wait_min });
@@ -659,7 +693,8 @@ function show(d) {
   renderDetail(d);
   $("crowd-btn").style.display = lastStop ? "block" : "none";
   $("crowd-btn").disabled = false;
-  if (lastStop) { selected = lastStop; renderLive(); }
+  if (lastStop) selected = lastStop;
+  renderLive();
   $("abfahrt").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" });
 }
 async function reportCrowded() {
@@ -677,6 +712,7 @@ function restart() {
   $("form").style.display = "block";
   $("result").style.display = "none";
   hideError();
+  renderTicketLive();
 }
 
 // ============================ START ============================

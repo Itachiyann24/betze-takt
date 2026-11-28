@@ -24,13 +24,8 @@
   .qr .url { font-size:13px; color:var(--soft); word-break:break-all; margin-top:10px; }
   .qr a.dl { display:inline-block; margin-top:10px; font-weight:700; color:var(--ink); }
   .warn { background:var(--ink); color:#fff; padding:10px 12px; font-size:14px; text-align:left; margin-top:12px; border-left:6px solid var(--red); }
-  .tips { grid-column:1 / -1; font-size:14px; color:var(--soft); line-height:1.6; }
-  code { background:#fff; padding:1px 5px; }
-  .keybox { display:flex; gap:8px; margin-top:8px; }
-  .keybox input { flex:1; padding:8px; border:2px solid var(--ink); }
-  .keybox button { padding:8px 12px; border:2px solid var(--ink); background:var(--ink); color:#fff; font-weight:700; }
   .hide { display:none !important; }
-  @media print { header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .tips, .noprint { display:none; } .qr { box-shadow:none; border:3px solid var(--ink); } }
+  @media print { header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .noprint { display:none; } .qr { box-shadow:none; border:3px solid var(--ink); } }
 </style>
 </head>
 <body>
@@ -50,56 +45,22 @@
   <div class="qr police">
     <h2>Polizei · Stadt · SWK</h2>
     <p class="who">Lagebild mit Grafiken</p>
-    <div id="police-locked" class="noprint">
-      <p>Der Polizei-QR-Code enthält den Schlüssel und wird nur mit Schlüssel angezeigt.</p>
-      <div class="keybox"><input id="key" type="password" autocomplete="off" aria-label="Polizei-Schlüssel"><button onclick="unlock()">Anzeigen</button></div>
-    </div>
-    <div id="police-open" class="hide">
-      <img id="img-dashboard" alt="QR-Code zum Polizei-Lagebild">
-      <div class="url" id="url-dashboard"></div>
-      <a class="dl noprint" id="dl-dashboard" download="betze-takt-polizei.png">PNG herunterladen</a>
-      <div class="warn">Nicht öffentlich aushängen: Wer diesen Code scannt, kann Haltestellen sperren.</div>
-    </div>
-  </div>
-
-  <div class="tips">
-    <b>So geht's:</b> 1. <code>uvicorn backend.main:app --host 0.0.0.0 --port 8000</code> 2. <code>ngrok http 8000</code>
-    3. Diese Seite über die <b>ngrok-Adresse</b> öffnen (<code>https://….ngrok-free.app/qr</code>) – dann zeigen die Codes auf die öffentliche Adresse.
-    Oder <code>PUBLIC_URL=https://….ngrok-free.app</code> in <code>.env</code> eintragen. Seite drucken: Strg+P.
+    <img id="img-dashboard" alt="QR-Code zum Polizei-Lagebild">
+    <div class="url" id="url-dashboard"></div>
+    <a class="dl noprint" id="dl-dashboard" download="betze-takt-polizei.png">PNG herunterladen</a>
+    <div class="warn">Führt zur Admin-Anmeldung. Ohne Benutzername und Passwort sieht und steuert niemand etwas.</div>
   </div>
 </main>
 <script>
-const base = location.origin;
 function $(id) { return document.getElementById(id); }
-// target: "fan" (public) or "dashboard" (police, key required when POLICE_KEY is set)
-function showQr(target, key) {
-  const src = `/qr/${target}.png` + (key ? `?key=${encodeURIComponent(key)}` : "");
-  $("img-" + target).src = src;
-  $("dl-" + target).href = src;
+for (const t of ["fan", "dashboard"]) {
+  $("img-" + t).src = `/qr/${t}.png`;
+  $("dl-" + t).href = `/qr/${t}.png`;
 }
-showQr("fan");
-$("url-fan").textContent = base + "/";
-
-async function tryPolice(k) {
-  try {
-    const r = await fetch("/api/police/check", { headers: k ? { "X-Police-Key": k } : {} });
-    if (!r.ok) return false;
-    const info = await r.json();
-    showQr("dashboard", info.protected ? k : "");
-    $("url-dashboard").textContent = base + "/dashboard" + (info.protected ? "#key=•••" : "");
-    $("police-locked").classList.add("hide");
-    $("police-open").classList.remove("hide");
-    return true;
-  } catch (e) { return false; }
-}
-async function unlock() {
-  const k = $("key").value.trim();
-  if (await tryPolice(k)) { try { sessionStorage.setItem("betze-police-key", k); } catch (e) {} }
-  else alert("Schlüssel falsch.");
-}
-let key = new URLSearchParams(location.hash.slice(1)).get("key") || "";
-try { key = key || sessionStorage.getItem("betze-police-key") || ""; } catch (e) {}
-tryPolice(key);
+fetch("/api/qr-info").then(r => r.json()).then(u => {
+  $("url-fan").textContent = u.fan;
+  $("url-dashboard").textContent = u.dashboard;
+}).catch(() => {});
 </script>
 </body>
 </html>
