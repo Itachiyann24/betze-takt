@@ -32,5 +32,5 @@ WHERE match_id = (SELECT MAX(id) FROM matches WHERE kind = 'live')
 GROUP BY kind;
 
 -- 6. Journal police du match en direct
-SELECT ROUND(minute, 1) AS minute, action, value FROM police_events
+SELECT ROUND(minute, 1) AS minute, action, value, admin FROM police_events
 WHERE match_id = (SELECT MAX(id) FROM matches WHERE kind = 'live') ORDER BY ts;

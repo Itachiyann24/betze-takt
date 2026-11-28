@@ -8,13 +8,14 @@ Les valeurs suivent la courbe « AVEC Betze-Takt » de simulation/crowd.py, à l
 l'horloge de démo de l'API (GET /api/clock). Le boîtier KL-Notnetz enverra plus tard les mêmes requêtes.
 Si la police active la « voie réservée aux navettes » sur le tableau de bord, les comptages glissent
 en ~20 s vers la courbe « avec voie réservée » : les files fondent.
-Si POLICE_KEY est défini dans .env, il est envoyé pour --reset.
+--reset demande POLICE_KEY dans .env (clé machine) ; sinon, « Neustart » dans le tableau de bord (admin connecté).
 """
 import json
 import os
 import random
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -56,8 +57,14 @@ def call(path, data=None):
 
 def main():
     if RESET:
-        c = call("/api/reset", {"speed": SPEED})["clock"]
-        print(f"Neues Spiel: Abpfiff {c['whistle']}, Tempo x{c['speed']}")
+        try:
+            c = call("/api/reset", {"speed": SPEED})["clock"]
+            print(f"Neues Spiel: Abpfiff {c['whistle']}, Tempo x{c['speed']}")
+        except urllib.error.HTTPError as e:
+            if e.code != 401:
+                raise
+            print("--reset abgelehnt: POLICE_KEY in .env eintragen, oder im Dashboard angemeldet auf « Neustart » klicken.")
+            return
     sim = simulate(with_betze=True, seed=None)
     sim_lane = simulate(with_betze=True, seed=None, bus_lane=True)
     lane = 0.0   # 0 = bus dans les bouchons, 1 = voie réservée active (effet progressif)

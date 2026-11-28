@@ -19,11 +19,11 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db
+from . import auth, db
 from .scheduler import DESTINATIONS, STOPS, State
 
 ROOT = db.ROOT
@@ -41,8 +41,12 @@ def _load_env() -> None:
 
 
 _load_env()
-POLICE_KEY = os.environ.get("POLICE_KEY", "")      # vide = commandes police ouvertes (démo locale)
-PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+# Clé machine (scripts : fake_counts.py --reset, boîtier). Les personnes se connectent avec un compte admin.
+POLICE_KEY = os.environ.get("POLICE_KEY", "")
+# Adresse publique fixe (domaine ngrok) : les QR codes envoient ici. PUBLIC_URL dans .env pour la changer.
+DEFAULT_PUBLIC_URL = "https://overshoot-saline-debtor.ngrok-free.dev"
+PUBLIC_URL = os.environ.get("PUBLIC_URL", DEFAULT_PUBLIC_URL).rstrip("/")
+SESSION_COOKIE = "betze_admin"
 
 # Fail fast: refuse to start if the configuration is broken.
 for _page in ("fan.html", "dashboard.html", "qr.html"):
@@ -87,6 +91,9 @@ class Clock:
 clock = Clock()
 db.init()
 db.seed_simulations()
+# Premier compte admin depuis .env (ADMIN_USER / ADMIN_PASSWORD), seulement s'il n'y en a encore aucun.
+if os.environ.get("ADMIN_USER") and os.environ.get("ADMIN_PASSWORD") and not auth.list_admins():
+    auth.create_admin(os.environ["ADMIN_USER"], os.environ["ADMIN_PASSWORD"])
 match_id = db.new_live_match(time.time(), clock.whistle_clock)
 
 
@@ -123,6 +130,11 @@ class PoliceRequest(BaseModel):
     open_stop: Optional[str] = None
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=40)
+    password: str = Field(..., min_length=1, max_length=200)
+
+
 class ResetRequest(BaseModel):
     whistle: Optional[str] = Field(None, pattern=r"^([01]?\d|2[0-3]):[0-5]\d$", description="Abpfiff, z. B. 17:20")
     speed: float = Field(1.0, ge=0.5, le=60, description="10 = 1 echte Minute entspricht 10 Spielminuten")
@@ -143,13 +155,36 @@ def _client_key(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def _check_police(request: Request) -> None:
-    if POLICE_KEY and not hmac.compare_digest(request.headers.get("x-police-key", ""), POLICE_KEY):
-        raise HTTPException(401, "Polizei-Schlüssel fehlt oder ist falsch / police key missing or wrong")
+def _admin(request: Request) -> Optional[str]:
+    """Nom de l'admin connecté (cookie de session), « script » pour la clé machine POLICE_KEY, sinon None."""
+    user = auth.session_user(request.cookies.get(SESSION_COOKIE))
+    if user:
+        return user
+    key = request.headers.get("x-police-key", "")
+    if POLICE_KEY and key and hmac.compare_digest(key, POLICE_KEY):
+        return "script"
+    return None
+
+
+def _check_police(request: Request) -> str:
+    user = _admin(request)
+    if not user:
+        raise HTTPException(401, "Bitte als Admin anmelden / please log in as admin")
+    return user
+
+
+# --- Anti-force brute : 5 essais ratés en 5 minutes par appareil, puis 429 ------
+LOGIN_MAX_FAILS = 5
+LOGIN_WINDOW_S = 300
+_login_fails: dict[str, list[float]] = {}
+
+
+def _is_https(request: Request) -> bool:
+    return request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
 
 
 def _public_base(request: Request) -> str:
-    """Adresse publique (ngrok) pour les QR codes : PUBLIC_URL, sinon les en-têtes du proxy."""
+    """Adresse publique pour les QR codes : PUBLIC_URL (par défaut le domaine ngrok), sinon les en-têtes du proxy."""
     if PUBLIC_URL:
         return PUBLIC_URL
     proto = request.headers.get("x-forwarded-proto", request.url.scheme)
@@ -174,8 +209,8 @@ def qr_page():
 
 
 @app.get("/qr/{target}.png", include_in_schema=False)
-def qr_png(target: str, request: Request, key: str = ""):
-    """QR code vers la page fan (public) ou le tableau de bord (clé police exigée si POLICE_KEY est défini)."""
+def qr_png(target: str, request: Request):
+    """QR code vers la page fan ou vers le tableau de bord (qui demande ensuite la connexion admin)."""
     import qrcode
     from qrcode.constants import ERROR_CORRECT_M
 
@@ -183,9 +218,7 @@ def qr_png(target: str, request: Request, key: str = ""):
     if target == "fan":
         url = base + "/"
     elif target == "dashboard":
-        if POLICE_KEY and not hmac.compare_digest(key, POLICE_KEY):
-            raise HTTPException(401, "Polizei-Schlüssel fehlt oder ist falsch")
-        url = base + "/dashboard" + (f"#key={key}" if key else "")
+        url = base + "/dashboard"
     else:
         raise HTTPException(404, "Unknown QR target")
     qr = qrcode.QRCode(error_correction=ERROR_CORRECT_M, box_size=12, border=2)
@@ -197,6 +230,45 @@ def qr_png(target: str, request: Request, key: str = ""):
 
 
 # --- API -------------------------------------------------------------------
+@app.get("/api/qr-info")
+def qr_info(request: Request):
+    """Adresses encodées dans les QR codes (affichées sous les codes)."""
+    base = _public_base(request)
+    return {"fan": base + "/", "dashboard": base + "/dashboard"}
+
+
+# --- Connexion admin ---------------------------------------------------------
+@app.post("/api/login")
+def login(req: LoginRequest, request: Request):
+    key, now = _client_key(request), time.time()
+    fails = [t for t in _login_fails.get(key, []) if now - t < LOGIN_WINDOW_S]
+    if len(fails) >= LOGIN_MAX_FAILS:
+        raise HTTPException(429, "Zu viele Versuche, bitte in 5 Minuten erneut / too many attempts, try again in 5 minutes")
+    if not auth.authenticate(req.username, req.password):
+        _login_fails[key] = fails + [now]
+        raise HTTPException(401, "Benutzername oder Passwort falsch / wrong username or password")
+    _login_fails.pop(key, None)
+    token = auth.create_session(req.username.strip())
+    resp = JSONResponse({"ok": True, "username": req.username.strip()})
+    resp.set_cookie(SESSION_COOKIE, token, max_age=auth.SESSION_HOURS * 3600, httponly=True,
+                    samesite="strict", secure=_is_https(request), path="/")
+    return resp
+
+
+@app.post("/api/logout")
+def logout(request: Request):
+    auth.delete_session(request.cookies.get(SESSION_COOKIE))
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/me")
+def me(request: Request):
+    user = _admin(request)
+    return {"logged_in": bool(user), "username": user, "admins_exist": bool(auth.list_admins())}
+
+
 @app.get("/api/stops")
 def list_stops():
     return [{"id": k, **v} for k, v in STOPS.items()]
@@ -268,8 +340,8 @@ def counts(req: CountBatch):
 
 @app.post("/api/police")
 def police(req: PoliceRequest, request: Request):
-    """Interrupteurs réservés à la police / la ville. Clé exigée si POLICE_KEY est défini dans .env."""
-    _check_police(request)
+    """Interrupteurs réservés à la police / la ville : connexion admin exigée."""
+    user = _check_police(request)
     events = []
     if req.kantstrasse_closed is not None:
         state.kantstrasse_closed = req.kantstrasse_closed
@@ -288,21 +360,15 @@ def police(req: PoliceRequest, request: Request):
         events.append(("open_stop", req.open_stop))
     if events:
         with db.connect() as con:
-            con.executemany("INSERT INTO police_events (match_id, ts, minute, action, value) VALUES (?,?,?,?,?)",
-                            [(match_id, time.time(), clock.minutes_since_whistle(), a, v) for a, v in events])
+            con.executemany("INSERT INTO police_events (match_id, ts, minute, action, value, admin) "
+                            "VALUES (?,?,?,?,?,?)",
+                            [(match_id, time.time(), clock.minutes_since_whistle(), a, v, user) for a, v in events])
     return state.dashboard()["police"]
-
-
-@app.get("/api/police/check")
-def police_check(request: Request):
-    """Le tableau de bord vérifie la clé avant d'afficher les commandes."""
-    _check_police(request)
-    return {"ok": True, "protected": bool(POLICE_KEY)}
 
 
 @app.get("/api/dashboard")
 def dashboard():
-    return {**state.dashboard(), "clock": clock.as_dict(), "protected": bool(POLICE_KEY)}
+    return {**state.dashboard(), "clock": clock.as_dict()}
 
 
 @app.get("/api/history")
