@@ -291,7 +291,7 @@ const T = {
         reco_lane:"Busspur für Shuttles freigeben (−{m} Min. pro Fahrt)",
         none:"Alles ruhig – keine Maßnahme nötig.",
         clock:"Minute {m}", clock_info:"Uhr {c} · Abpfiff {w} · Tempo x{s}",
-        updated:"Aktualisiert {t}", lost:"⚠ Verbindung verloren – neuer Versuch in 3 s", connecting:"Verbinde…",
+        updated:"Aktualisiert {t}", src_model:"Quelle: Demo-Modell + App", src_counts:"Quelle: Zählung + App", lost:"⚠ Verbindung verloren – neuer Versuch in 3 s", connecting:"Verbinde…",
         post_err:"Befehl nicht gesendet. Bitte Verbindung prüfen.",
         ev_kantstrasse_closed:"Kantstraße gesperrt: {v}", ev_bus_lane:"Busspur: {v}", ev_info_only:"Nur-Info-Modus: {v}", ev_close_stop:"Haltestelle {v} gesperrt", ev_open_stop:"Haltestelle {v} geöffnet",
         True:"ja", False:"nein", locale:"de-DE" },
@@ -327,7 +327,7 @@ const T = {
         reco_lane:"Open the reserved shuttle lane (−{m} min per trip)",
         none:"All calm – no action needed.",
         clock:"Minute {m}", clock_info:"Time {c} · final whistle {w} · speed x{s}",
-        updated:"Updated {t}", lost:"⚠ Connection lost – retrying in 3 s", connecting:"Connecting…",
+        updated:"Updated {t}", src_model:"Source: demo model + app", src_counts:"Source: counts + app", lost:"⚠ Connection lost – retrying in 3 s", connecting:"Connecting…",
         post_err:"Command not sent. Please check the connection.",
         ev_kantstrasse_closed:"Kantstraße closed: {v}", ev_bus_lane:"Shuttle lane: {v}", ev_info_only:"Information-only mode: {v}", ev_close_stop:"Stop {v} closed", ev_open_stop:"Stop {v} opened",
         True:"yes", False:"no", locale:"en-GB" }
@@ -560,7 +560,11 @@ function renderPolice() {
 function renderStatus() {
   const el = $("updated");
   if (online === null) { el.textContent = T[lang].connecting; el.classList.remove("lost"); }
-  else if (online) { el.textContent = tr("updated", { t: lastTime.toLocaleTimeString(T[lang].locale) }); el.classList.remove("lost"); }
+  else if (online) {
+    const src = dash && dash.crowd_source === "counts" ? T[lang].src_counts : T[lang].src_model;
+    el.textContent = tr("updated", { t: lastTime.toLocaleTimeString(T[lang].locale) }) + " · " + src;
+    el.classList.remove("lost");
+  }
   else { el.textContent = T[lang].lost; el.classList.add("lost"); }
   if (dash) {
     const c = dash.clock;

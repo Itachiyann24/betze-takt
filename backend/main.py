@@ -101,6 +101,68 @@ if os.environ.get("ADMIN_USER") and os.environ.get("ADMIN_PASSWORD") and not aut
 match_id = db.new_live_match(time.time(), clock.whistle_clock)
 
 
+# --- Foule intégrée (une seule logique pour toutes les pages) --------------------
+# Sans capteur ni fake_counts.py (ex. sur Render), le serveur calcule lui-même la foule à chaque arrêt avec le
+# modèle de simulation/crowd.py (courbe « avec Betze-Takt »), sur la même horloge de démo que tout le reste.
+# La voie réservée et les arrêts fermés sont pris en compte. Dès que de vrais comptages arrivent
+# (POST /api/count(s)), ils remplacent la foule intégrée pendant EXTERNAL_TIMEOUT_S secondes.
+DEMO_CROWD = os.environ.get("DEMO_CROWD", "1").strip().lower() not in ("0", "false", "no", "nein", "off")
+EXTERNAL_TIMEOUT_S = 60
+_crowd = {"jam": None, "lane": None, "mix": 0.0, "mix_ts": time.time(), "last_saved": -1, "external_ts": 0.0}
+
+
+def _crowd_curves():
+    if _crowd["jam"] is None:
+        from simulation.crowd import simulate
+        _crowd["jam"] = simulate(with_betze=True)
+        _crowd["lane"] = simulate(with_betze=True, bus_lane=True)
+    return _crowd["jam"], _crowd["lane"]
+
+
+def _crowd_at(minute: float) -> dict[str, int]:
+    """Personnes qui attendent à chaque arrêt à cette minute (depuis le coup de sifflet), selon le modèle."""
+    jam, lane = _crowd_curves()
+    n = len(jam["minutes"])
+    if minute < 0 or minute >= n:
+        return {sid: 0 for sid in STOPS}
+    i, frac = int(minute), minute - int(minute)
+    j = min(i + 1, n - 1)
+    mix = _crowd["mix"]
+    out = {}
+    for sid in STOPS:
+        if sid in state.closed_stops:          # arrêt fermé par la police : plus personne n'y attend
+            out[sid] = 0
+            continue
+        a = jam["stops"][sid]["waiting"][i] * (1 - frac) + jam["stops"][sid]["waiting"][j] * frac
+        b = lane["stops"][sid]["waiting"][i] * (1 - frac) + lane["stops"][sid]["waiting"][j] * frac
+        out[sid] = max(0, round(a * (1 - mix) + b * mix))
+    return out
+
+
+def _update_crowd() -> None:
+    """Appelé avant chaque lecture : met à jour la foule intégrée et l'enregistre une fois par minute de match."""
+    if not DEMO_CROWD or time.time() - _crowd["external_ts"] < EXTERNAL_TIMEOUT_S:
+        return
+    now = time.time()
+    # voie réservée : effet progressif (~20 s réelles), comme dans fake_counts.py
+    target = 1.0 if state.bus_lane else 0.0
+    _crowd["mix"] += (target - _crowd["mix"]) * min(1.0, (now - _crowd["mix_ts"]) / 20)
+    _crowd["mix_ts"] = now
+    minute = clock.minutes_since_whistle()
+    for sid, w in _crowd_at(minute).items():
+        state.waiting[sid] = w
+    # graphiques : une ligne par minute de match (et les minutes manquées si personne n'a regardé)
+    last = _crowd["last_saved"]
+    upto = min(int(minute), len(_crowd_curves()[0]["minutes"]) - 1)
+    if upto > last:
+        rows = []
+        for m in range(last + 1, upto + 1):
+            rows += [(match_id, now, float(m), sid, w, 0) for sid, w in _crowd_at(m).items()]
+        with db.connect() as con:
+            con.executemany("INSERT INTO counts (match_id, ts, minute, stop_id, waiting, boardings) VALUES (?,?,?,?,?,?)", rows)
+        _crowd["last_saved"] = upto
+
+
 # --- Modèles de requêtes -----------------------------------------------------
 class SlotRequest(BaseModel):
     train_time: Optional[str] = Field(None, pattern=r"^(([01]?\d|2[0-3]):[0-5]\d)?$",
@@ -287,6 +349,7 @@ def get_clock():
 
 @app.post("/api/slot")
 def get_slot(req: SlotRequest):
+    _update_crowd()
     result = state.assign_slot(
         train_time=req.train_time, reduced_mobility=req.reduced_mobility, group_size=req.group_size,
         choice=req.choice, destination=req.destination, lang=req.lang, now=clock.minute_of_day(),
@@ -325,6 +388,7 @@ def _store_counts(items: List[CountRequest]) -> None:
         if c.stop not in STOPS:
             raise HTTPException(404, f"Unknown stop {c.stop}")
     now, minute = time.time(), clock.minutes_since_whistle()
+    _crowd["external_ts"] = now   # de vrais comptages arrivent : la foule intégrée se met en pause
     for c in items:
         state.set_count(c.stop, waiting=c.waiting, boardings=c.boardings)
     with db.connect() as con:
@@ -376,12 +440,15 @@ def police(req: PoliceRequest, request: Request):
 
 @app.get("/api/dashboard")
 def dashboard():
-    return {**state.dashboard(clock.minute_of_day()), "clock": clock.as_dict()}
+    _update_crowd()
+    return {**state.dashboard(clock.minute_of_day()), "clock": clock.as_dict(),
+            "crowd_source": "model" if DEMO_CROWD and time.time() - _crowd["external_ts"] >= EXTERNAL_TIMEOUT_S else "counts"}
 
 
 @app.get("/api/history")
 def history():
     """Courbes pour les graphiques : direct (par arrêt), référence SANS et prévision AVEC Betze-Takt, créneaux."""
+    _update_crowd()
     return {**db.history(match_id, now_minute=clock.minutes_since_whistle()), "clock": clock.as_dict()}
 
 
@@ -394,5 +461,6 @@ def reset(request: Request, req: Optional[ResetRequest] = None):
     clock = Clock(req.whistle, req.speed)
     state = State()
     _last_report.clear()
+    _crowd.update(mix=0.0, mix_ts=time.time(), last_saved=-1)
     match_id = db.new_live_match(time.time(), clock.whistle_clock)
     return {"ok": True, "match_id": match_id, "clock": clock.as_dict()}

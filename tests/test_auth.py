@@ -75,6 +75,10 @@ class LoginApiTest(unittest.TestCase):
         main.POLICE_KEY = ""
         cls.old_login = main.LOGIN_REQUIRED
         main.LOGIN_REQUIRED = True   # these tests cover DASHBOARD_LOGIN=1
+        cls.old_crowd = main.DEMO_CROWD
+        main.DEMO_CROWD = False      # keep these API tests independent of the built-in crowd
+        db.init()
+        main.match_id = db.new_live_match(time.time(), main.clock.whistle_clock)   # a match in THIS test database
         db.init()
         auth.create_admin("polizei", TEST_PASSWORD)
         cls.client = TestClient(main.app)
@@ -82,6 +86,7 @@ class LoginApiTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.main.LOGIN_REQUIRED = cls.old_login
+        cls.main.DEMO_CROWD = cls.old_crowd
         db.DEFAULT_DB = cls.old_db
         cls.tmp.cleanup()
 
@@ -173,3 +178,60 @@ class LoginApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BuiltInCrowdTest(unittest.TestCase):
+    """Without sensors (e.g. on Render) the API computes the crowd itself, on the shared demo clock."""
+
+    @classmethod
+    def setUpClass(cls):
+        from fastapi.testclient import TestClient
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.old_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(cls.tmp.name) / "crowd.db"
+        from backend import main
+        cls.main = main
+        db.init()
+        db.seed_simulations()
+        cls.old = (main.DEMO_CROWD, main.LOGIN_REQUIRED, main.POLICE_KEY)
+        main.DEMO_CROWD, main.LOGIN_REQUIRED, main.POLICE_KEY = True, False, ""
+        cls.client = TestClient(main.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.main.DEMO_CROWD, cls.main.LOGIN_REQUIRED, cls.main.POLICE_KEY = cls.old
+        db.DEFAULT_DB = cls.old_db
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.client.post("/api/reset", json={})
+        self.main._crowd["external_ts"] = 0.0
+        self.main.clock.real_start -= 20 * 60   # jump to match minute 20 (speed x1)
+
+    def test_numbers_appear_without_sensors(self):
+        d = self.client.get("/api/dashboard").json()
+        self.assertEqual(d["crowd_source"], "model")
+        self.assertGreater(d["kpi"]["waiting"], 1000)
+        self.assertTrue(any(s["level"] != "green" for s in d["stops"]))
+
+    def test_graph_is_filled_for_minutes_nobody_watched(self):
+        h = self.client.get("/api/history").json()
+        self.assertGreaterEqual(len(h["live"]["minutes"]), 20)
+        self.assertGreater(max(h["live"]["total"]), 1000)
+
+    def test_closed_stop_empties_and_lane_lowers_the_queues(self):
+        before = self.client.get("/api/dashboard").json()["kpi"]["waiting"]
+        self.client.post("/api/police", json={"close_stop": "A"})
+        a = [s for s in self.client.get("/api/dashboard").json()["stops"] if s["id"] == "A"][0]
+        self.assertEqual(a["waiting"], 0)
+        self.client.post("/api/police", json={"open_stop": "A", "bus_lane": True})
+        self.main._crowd["mix_ts"] -= 60   # let the lane take full effect
+        after = self.client.get("/api/dashboard").json()["kpi"]["waiting"]
+        self.assertLess(after, before)
+        self.client.post("/api/police", json={"bus_lane": False})
+
+    def test_real_counts_take_over(self):
+        self.client.post("/api/counts", json={"counts": [{"stop": s, "waiting": 7} for s in "ABCDEFGHIJ"]})
+        d = self.client.get("/api/dashboard").json()
+        self.assertEqual(d["crowd_source"], "counts")
+        self.assertEqual(d["kpi"]["waiting"], 70)
