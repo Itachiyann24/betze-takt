@@ -47,6 +47,10 @@ POLICE_KEY = os.environ.get("POLICE_KEY", "")
 DEFAULT_PUBLIC_URL = "https://overshoot-saline-debtor.ngrok-free.dev"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", DEFAULT_PUBLIC_URL).rstrip("/")
 SESSION_COOKIE = "betze_admin"
+# Connexion au tableau de bord : désactivée par défaut (la police ouvre /dashboard sans s'identifier).
+# DASHBOARD_LOGIN=1 dans .env pour exiger un compte admin (python -m tools.admin add <nom>).
+LOGIN_REQUIRED = os.environ.get("DASHBOARD_LOGIN", "").strip().lower() in ("1", "true", "yes", "ja", "on")
+OPEN_USER = "Polizei"   # nom inscrit dans le journal quand la connexion est désactivée
 
 # Fail fast: refuse to start if the configuration is broken.
 for _page in ("fan.html", "dashboard.html", "qr.html"):
@@ -156,14 +160,15 @@ def _client_key(request: Request) -> str:
 
 
 def _admin(request: Request) -> Optional[str]:
-    """Nom de l'admin connecté (cookie de session), « script » pour la clé machine POLICE_KEY, sinon None."""
+    """Nom de l'admin connecté (cookie de session), « script » pour la clé machine POLICE_KEY, sinon None.
+    Sans DASHBOARD_LOGIN, tout le monde a accès aux commandes (nom « Polizei » dans le journal)."""
     user = auth.session_user(request.cookies.get(SESSION_COOKIE))
     if user:
         return user
     key = request.headers.get("x-police-key", "")
     if POLICE_KEY and key and hmac.compare_digest(key, POLICE_KEY):
         return "script"
-    return None
+    return None if LOGIN_REQUIRED else OPEN_USER
 
 
 def _check_police(request: Request) -> str:
@@ -266,7 +271,8 @@ def logout(request: Request):
 @app.get("/api/me")
 def me(request: Request):
     user = _admin(request)
-    return {"logged_in": bool(user), "username": user, "admins_exist": bool(auth.list_admins())}
+    return {"logged_in": bool(user), "username": user, "admins_exist": bool(auth.list_admins()),
+            "login_required": LOGIN_REQUIRED}
 
 
 @app.get("/api/stops")

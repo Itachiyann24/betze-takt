@@ -23,15 +23,13 @@ La base SQLite `betze_takt.db` est créée et remplie toute seule au démarrage 
 | Adresse | Contenu |
 |---|---|
 | http://localhost:8000/ | Page fan (téléphone) : animations au scroll et au curseur, carte live des 10 arrêts, créneau |
-| http://localhost:8000/dashboard | Lagebild police / ville / SWK (**connexion admin**) : graphiques dans le temps, 10 arrêts, commandes |
+| http://localhost:8000/dashboard | Lagebild police / ville / SWK (accès direct, sans connexion) : graphiques dans le temps, 10 arrêts, commandes |
 | http://localhost:8000/qr | QR code des fans à projeter ou imprimer → https://overshoot-saline-debtor.ngrok-free.dev (les admins ouvrent /dashboard directement) |
 | http://localhost:8000/docs | Documentation interactive de l'API |
 
 ### Pour la démo devant le jury
 
 ```bash
-# Une fois : créer un compte admin (le mot de passe est demandé, jamais affiché)
-python -m tools.admin add polizei
 # Terminal 1 : l'API
 uvicorn backend.main:app --host 0.0.0.0 --port 8000
 # Terminal 2 : URL publique (ne plus fermer ensuite !)
@@ -45,7 +43,7 @@ Remettre la démo à zéro : bouton « Neustart » du tableau de bord, ou `pytho
 
 ### Scénario de démo (environ 3 min)
 
-Avant le pitch : API + ngrok lancés, connecté sur `/dashboard` (ordinateur projeté), `/qr` affiché.
+Avant le pitch : API + ngrok lancés, `/dashboard` ouvert (ordinateur projeté), `/qr` affiché.
 **Ne lancer `fake_counts.py` qu'au moment indiqué.** Avec `--speed 20`, 1 s réelle = 20 s de match :
 le pic (minute 25 à 50 après le coup de sifflet) arrive environ 1 min 15 après le lancement.
 
@@ -87,9 +85,11 @@ tools/admin.py          Comptes admin : python -m tools.admin add|list|remove <n
 backend/auth.py         Mots de passe (PBKDF2) et sessions
 ```
 
-## Comptes admin
+## Accès au tableau de bord
 
-- Le tableau de bord `/dashboard` demande un **nom d'utilisateur et un mot de passe**. Les fans n'en ont pas besoin.
+- Par défaut, la police ouvre `/dashboard` **sans se connecter** (commandes comprises). Le journal note « Polizei ».
+  ⚠️ Toute personne qui connaît l'adresse `/dashboard` peut alors fermer des arrêts : ne pas la publier.
+- Pour exiger une connexion : `DASHBOARD_LOGIN=1` dans `.env` (ou dans les variables d'environnement de Render).
 - Créer un compte : `python -m tools.admin add <nom>` (mot de passe d'au moins 8 caractères, tapé deux fois, invisible).
   Ou `ADMIN_USER` / `ADMIN_PASSWORD` dans `.env` : le compte est créé au démarrage s'il n'y a encore aucun admin.
 - Les mots de passe sont stockés **hachés** (PBKDF2-SHA256, sel aléatoire) dans la table `admins` ; les sessions
@@ -121,7 +121,7 @@ Coordonnées, numéros de ligne, fréquences et capacités sont **approximatifs*
 | POST | `/api/report` | Bouton « Arrêt bondé » (`stop`), limité à 1 toutes les 2 min par appareil |
 | POST | `/api/count` · `/api/counts` | Comptage d'un arrêt, ou de plusieurs (`counts: [...]`) — boîtier KL-Notnetz ou simulation |
 | POST | `/api/login` · `/api/logout` · GET `/api/me` | Connexion admin (cookie de session HttpOnly, 12 h ; 5 essais ratés → pause de 5 min) |
-| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` — admin connecté (ou en-tête `X-Police-Key` pour les scripts) |
+| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` — libre par défaut ; admin connecté si `DASHBOARD_LOGIN=1` (ou en-tête `X-Police-Key`) |
 | GET | `/api/dashboard` | Arrêts, files, recommandations (`actions`), indicateurs, horloge |
 | GET | `/api/history` | Courbes : direct par arrêt, référence SANS et prévision AVEC Betze-Takt, créneaux par 5 min, journal police |
 | GET | `/api/clock` | Horloge de démo (minute après le coup de sifflet) |
