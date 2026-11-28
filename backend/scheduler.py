@@ -8,6 +8,7 @@ Aucune donnée personnelle n'est stockée : pas de nom, pas de téléphone, pas 
 """
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -20,6 +21,10 @@ TRAIN_BUFFER_MIN = 10    # arriver à la gare au moins 10 min avant le train
 STAY_DELAY_MIN = 30      # durée du Bleib-Bonus
 KANT_DETOUR_MIN = 8      # détour si la Kantstraße est fermée
 HORIZON_MIN = 120        # on planifie les départs sur 2 heures
+BUSY_WAITING = 250       # au-delà : arrêt « chargé » (orange)
+FULL_WAITING = 500       # au-delà : arrêt « débordé » (rouge)
+FULL_REPORTS = 5         # ou 5 signalements « Arrêt bondé » en 10 min
+REPORT_WINDOW_S = 600    # on garde les signalements 10 minutes
 
 STOPS = {
     "A": {"name": "Haltestelle A → Hauptbahnhof", "dest": "Hbf", "travel": 12, "accessible": True, "via_kant": True},
@@ -62,13 +67,17 @@ def _fmt(minute: int) -> str:
 
 
 def _parse_hhmm(value: str | None) -> int | None:
+    """"18:12" -> 1092. Renvoie None si vide ou invalide (ex. "25:99", "abc")."""
     if not value:
         return None
     try:
         h, m = value.strip().split(":")
-        return int(h) * 60 + int(m)
+        h, m = int(h), int(m)
     except ValueError:
         return None
+    if not (0 <= h < 24 and 0 <= m < 60):
+        return None
+    return h * 60 + m
 
 
 @dataclass
@@ -129,6 +138,12 @@ class State:
     def _least_loaded(self, stops: list[str]) -> list[str]:
         return sorted(stops, key=lambda s: self.waiting.get(s, 0))
 
+    def queue_delay(self, stop: str) -> int:
+        """Minutes avant qu'un nouveau fan (non prioritaire) puisse monter :
+        les personnes déjà dans la file passent d'abord, une navette pleine toutes les HEADWAY_MIN."""
+        waiting = self.waiting.get(stop, 0)
+        return math.ceil(waiting / SEATS_PER_SHUTTLE) * HEADWAY_MIN
+
     # ------------------------------------------------------------------
     def assign_slot(self, *, train_time: str | None = None, reduced_mobility: bool = False,
                     group_size: int = 1, choice: str = "now", lang: str = "de",
@@ -142,6 +157,8 @@ class State:
             return {"status": "info_only", "message": t["info_only"]}
 
         train = _parse_hhmm(train_time)
+        if train is not None and train < now - 60:
+            train += 24 * 60   # match du soir, train après minuit (ex. 00:15)
         priority = train is not None or reduced_mobility
 
         if not priority and choice == "walk":
@@ -159,10 +176,13 @@ class State:
                 candidates = [c for c in candidates if STOPS[c]["dest"] == destination] or candidates
 
         # Pour chaque arrêt possible : le premier départ qui a encore de la place.
-        # On garde celui qui arrive le plus tôt (à égalité : l'arrêt le moins chargé, déjà en tête).
+        # Les non-prioritaires font la queue derrière les fans déjà à l'arrêt (comptages),
+        # les prioritaires ont des places réservées et passent devant.
+        # On garde l'arrêt qui arrive le plus tôt (à égalité : le moins chargé, déjà en tête).
         best = None
         for stop in candidates:
-            for dep in self._departures(stop, start):
+            earliest = start if priority else max(start, now + self.queue_delay(stop))
+            for dep in self._departures(stop, earliest):
                 if self._has_room(stop, dep, group_size, priority):
                     arrival = dep + self.travel_time(stop)
                     if best is None or arrival < best[2]:
@@ -217,40 +237,45 @@ class State:
 
     def dashboard(self) -> dict:
         now = time.time()
-        self.reports = [r for r in self.reports if now - r[0] < 600]   # 10 dernières minutes
+        self.reports = [r for r in self.reports if now - r[0] < REPORT_WINDOW_S]
         stops = []
-        recommendations = []
+        actions = []           # données brutes : le tableau de bord les traduit (DE / EN)
+        recommendations = []   # même chose en texte allemand (pour l'API / les logs)
         capacity_per_hour = SEATS_PER_SHUTTLE * (60 // HEADWAY_MIN)
         for s, info in STOPS.items():
             waiting = self.waiting.get(s, 0)
             reports = sum(1 for _, r in self.reports if r == s)
             est_wait = round(waiting / capacity_per_hour * 60)
             if s in self.closed_stops:
-                level, label = "closed", "Fermé par la police"
-            elif waiting >= 500 or reports >= 5:
-                level, label = "red", "Débordé"
-            elif waiting >= 250:
-                level, label = "orange", "Chargé"
+                level, label = "closed", "Von Polizei gesperrt"
+            elif waiting >= FULL_WAITING or reports >= FULL_REPORTS:
+                level, label = "red", "Überlastet"
+            elif waiting >= BUSY_WAITING:
+                level, label = "orange", "Voll"
             else:
-                level, label = "green", "Fluide"
+                level, label = "green", "Frei"
             if level == "red":
-                extra = max(1, (waiting - 250) // SEATS_PER_SHUTTLE)
-                recommendations.append(f"Envoyer {extra} navette(s) de plus à {info['name']}")
-                others = [o for o in self.open_stops() if o != s and self.waiting.get(o, 0) < 250]
+                extra = max(1, (waiting - BUSY_WAITING) // SEATS_PER_SHUTTLE)
+                actions.append({"type": "extra_shuttles", "stop": s, "count": extra})
+                recommendations.append(f"{extra} zusätzliche(n) Shuttle(s) zu {info['name']} schicken")
+                others = [o for o in self.open_stops() if o != s and self.waiting.get(o, 0) < BUSY_WAITING]
                 if others:
-                    recommendations.append(f"Diriger les prochains fans de {s} vers l'arrêt {others[0]}")
+                    actions.append({"type": "redirect", "from": s, "to": others[0]})
+                    recommendations.append(f"Nächste Fans von {s} zur Haltestelle {others[0]} lenken")
             stops.append({
                 "id": s, "name": info["name"], "waiting": waiting, "boardings": self.boardings.get(s, 0),
                 "reports": reports, "est_wait_min": est_wait, "level": level, "label": label,
-                "travel_min": self.travel_time(s),
+                "travel_min": self.travel_time(s), "detour": self.travel_time(s) > info["travel"],
             })
+        open_ = [x for x in stops if x["level"] != "closed"] or stops
         total_wait = sum(x["waiting"] for x in stops)
         return {
             "stops": stops,
+            "actions": actions,
             "recommendations": recommendations,
             "kpi": {
                 "waiting": total_wait,
-                "avg_wait_min": round(sum(x["est_wait_min"] for x in stops) / len(stops)),
+                "avg_wait_min": round(sum(x["est_wait_min"] for x in open_) / len(open_)),
                 "slots": self.stats["slots"], "priority": self.stats["priority"],
                 "stay_bonus": self.stats["stay"], "walk": self.stats["walk"],
             },
@@ -263,6 +288,9 @@ class State:
 
 
 if __name__ == "__main__":
+    import sys
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")   # console Windows : sinon « → » fait planter print()
     st = State()
     now = 17 * 60   # 17:00, coup de sifflet final
     print(st.assign_slot(train_time="17:45", now=now))

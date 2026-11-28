@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -37,17 +38,25 @@ state = State()
 
 
 # --- Base SQLite : un simple journal, SANS donnée personnelle ---------------
+@contextmanager
 def db():
+    """Ouvre la base, valide les écritures, puis FERME la connexion
+    (« with sqlite3.connect() » seul valide mais ne ferme jamais)."""
     con = sqlite3.connect(DB)
-    con.execute("CREATE TABLE IF NOT EXISTS slots (ts REAL, status TEXT, stop TEXT, departure TEXT, group_size INT)")
-    con.execute("CREATE TABLE IF NOT EXISTS counts (ts REAL, stop TEXT, waiting INT, boardings INT)")
-    con.execute("CREATE TABLE IF NOT EXISTS reports (ts REAL, stop TEXT)")
-    return con
+    try:
+        con.execute("CREATE TABLE IF NOT EXISTS slots (ts REAL, status TEXT, stop TEXT, departure TEXT, group_size INT)")
+        con.execute("CREATE TABLE IF NOT EXISTS counts (ts REAL, stop TEXT, waiting INT, boardings INT)")
+        con.execute("CREATE TABLE IF NOT EXISTS reports (ts REAL, stop TEXT)")
+        yield con
+        con.commit()
+    finally:
+        con.close()
 
 
 # --- Modèles de requêtes -----------------------------------------------------
 class SlotRequest(BaseModel):
-    train_time: Optional[str] = Field(None, description="Heure du train, format HH:MM, ou vide")
+    train_time: Optional[str] = Field(None, pattern=r"^(([01]?\d|2[0-3]):[0-5]\d)?$",
+                                      description="Heure du train, format HH:MM, ou vide")
     reduced_mobility: bool = False
     group_size: int = Field(1, ge=1, le=20)
     choice: str = Field("now", pattern="^(now|stay|walk)$")
@@ -73,7 +82,18 @@ class PoliceRequest(BaseModel):
 
 
 # --- Anti-abus : un signalement « Arrêt bondé » toutes les 2 min par appareil --
+REPORT_COOLDOWN_S = 120
 _last_report: dict[str, float] = {}
+
+
+def _client_key(request: Request) -> str:
+    """Adresse de l'appareil. Derrière ngrok, request.client.host est l'adresse de ngrok
+    pour TOUS les fans : on lit donc d'abord l'en-tête X-Forwarded-For.
+    Gardée seulement en mémoire, jamais écrite dans la base."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "?"
 
 
 # --- Pages -----------------------------------------------------------------
@@ -109,10 +129,14 @@ def get_slot(req: SlotRequest):
 def report(req: ReportRequest, request: Request):
     if req.stop not in STOPS:
         raise HTTPException(404, "Unknown stop")
-    key = request.client.host if request.client else "?"
-    if time.time() - _last_report.get(key, 0) < 120:
+    key = _client_key(request)
+    now = time.time()
+    if now - _last_report.get(key, 0) < REPORT_COOLDOWN_S:
         return {"ok": False, "message": "Danke, schon gemeldet! / Thanks, already reported!"}
-    _last_report[key] = time.time()
+    # on oublie les anciens appareils pour que la mémoire ne grossisse pas pendant le match
+    for k in [k for k, t in _last_report.items() if now - t >= REPORT_COOLDOWN_S]:
+        del _last_report[k]
+    _last_report[key] = now
     state.report_crowded(req.stop)
     with db() as con:
         con.execute("INSERT INTO reports VALUES (?,?)", (time.time(), req.stop))
@@ -154,4 +178,5 @@ def reset():
     """Remet la démo à zéro."""
     global state
     state = State()
+    _last_report.clear()
     return {"ok": True}
