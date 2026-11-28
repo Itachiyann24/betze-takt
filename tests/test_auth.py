@@ -1,0 +1,127 @@
+"""Admin login tests (temporary SQLite file). Run: python -m unittest discover -s tests -v"""
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from backend import auth, db
+
+TEST_PASSWORD = "test-pass-123"   # test value only
+
+
+class PasswordTest(unittest.TestCase):
+    def test_hash_is_salted_and_verifies(self):
+        h1, h2 = auth.hash_password(TEST_PASSWORD), auth.hash_password(TEST_PASSWORD)
+        self.assertNotEqual(h1, h2)                 # random salt
+        self.assertNotIn(TEST_PASSWORD, h1)         # never stored in clear
+        self.assertTrue(auth.verify_password(TEST_PASSWORD, h1))
+        self.assertFalse(auth.verify_password("wrong-pass", h1))
+        self.assertFalse(auth.verify_password(TEST_PASSWORD, "garbage"))
+
+
+class AccountTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "auth.db"
+        db.init(self.path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_create_authenticate_delete(self):
+        auth.create_admin("polizei", TEST_PASSWORD, self.path)
+        self.assertEqual(auth.list_admins(self.path), ["polizei"])
+        self.assertTrue(auth.authenticate("polizei", TEST_PASSWORD, self.path))
+        self.assertFalse(auth.authenticate("polizei", "wrong-pass", self.path))
+        self.assertFalse(auth.authenticate("nobody", TEST_PASSWORD, self.path))
+        self.assertTrue(auth.delete_admin("polizei", self.path))
+        self.assertFalse(auth.authenticate("polizei", TEST_PASSWORD, self.path))
+
+    def test_short_password_is_refused(self):
+        with self.assertRaises(ValueError):
+            auth.create_admin("polizei", "short", self.path)
+
+    def test_session_lifecycle_and_expiry(self):
+        auth.create_admin("stadt", TEST_PASSWORD, self.path)
+        token = auth.create_session("stadt", self.path)
+        self.assertEqual(auth.session_user(token, self.path), "stadt")
+        with db.connect(self.path) as con:   # token itself is never stored
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM sessions WHERE token_hash = ?", (token,)).fetchone()[0], 0)
+        auth.delete_session(token, self.path)
+        self.assertIsNone(auth.session_user(token, self.path))
+        token = auth.create_session("stadt", self.path)
+        with db.connect(self.path) as con:
+            con.execute("UPDATE sessions SET expires_ts = ?", (time.time() - 1,))
+        self.assertIsNone(auth.session_user(token, self.path))
+
+    def test_new_password_logs_out_old_sessions(self):
+        auth.create_admin("swk", TEST_PASSWORD, self.path)
+        token = auth.create_session("swk", self.path)
+        auth.create_admin("swk", "another-pass-456", self.path)
+        self.assertIsNone(auth.session_user(token, self.path))
+
+
+class LoginApiTest(unittest.TestCase):
+    """The real API, pointed at a temporary database."""
+
+    @classmethod
+    def setUpClass(cls):
+        from fastapi.testclient import TestClient
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.old_db = db.DEFAULT_DB
+        db.DEFAULT_DB = Path(cls.tmp.name) / "api.db"
+        from backend import main
+        cls.main = main
+        main.POLICE_KEY = ""
+        db.init()
+        auth.create_admin("polizei", TEST_PASSWORD)
+        cls.client = TestClient(main.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        db.DEFAULT_DB = cls.old_db
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.client.cookies.clear()
+        self.main._login_fails.clear()
+
+    def test_controls_need_login(self):
+        self.assertEqual(self.client.post("/api/police", json={"info_only": True}).status_code, 401)
+        self.assertEqual(self.client.post("/api/reset", json={}).status_code, 401)
+        self.assertFalse(self.client.get("/api/me").json()["logged_in"])
+
+    def test_login_then_controls_then_logout(self):
+        r = self.client.post("/api/login", json={"username": "polizei", "password": TEST_PASSWORD})
+        self.assertEqual(r.status_code, 200)
+        cookie = r.headers["set-cookie"].lower()
+        self.assertIn("httponly", cookie)
+        self.assertIn("samesite=strict", cookie)
+        self.assertEqual(self.client.get("/api/me").json()["username"], "polizei")
+        self.assertEqual(self.client.post("/api/police", json={"bus_lane": True}).status_code, 200)
+        events = self.client.get("/api/history").json()["events"]
+        self.assertEqual(events[-1]["admin"], "polizei")
+        self.client.post("/api/logout")
+        self.assertEqual(self.client.post("/api/police", json={"bus_lane": False}).status_code, 401)
+
+    def test_wrong_password_and_rate_limit(self):
+        for _ in range(5):
+            r = self.client.post("/api/login", json={"username": "polizei", "password": "wrong-pass"})
+            self.assertEqual(r.status_code, 401)
+        r = self.client.post("/api/login", json={"username": "polizei", "password": TEST_PASSWORD})
+        self.assertEqual(r.status_code, 429)   # blocked even with the right password
+
+    def test_qr_codes_point_to_public_address(self):
+        urls = self.client.get("/api/qr-info").json()
+        self.assertEqual(urls["fan"], self.main.PUBLIC_URL + "/")
+        self.assertEqual(urls["dashboard"], self.main.PUBLIC_URL + "/dashboard")
+        r = self.client.get("/qr/dashboard.png")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["content-type"], "image/png")
+
+    def test_default_public_address_is_the_ngrok_domain(self):
+        self.assertEqual(self.main.DEFAULT_PUBLIC_URL, "https://overshoot-saline-debtor.ngrok-free.dev")
+
+
+if __name__ == "__main__":
+    unittest.main()

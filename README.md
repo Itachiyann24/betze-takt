@@ -23,28 +23,29 @@ La base SQLite `betze_takt.db` est créée et remplie toute seule au démarrage 
 | Adresse | Contenu |
 |---|---|
 | http://localhost:8000/ | Page fan (téléphone) : animations au scroll et au curseur, carte live des 10 arrêts, créneau |
-| http://localhost:8000/dashboard | Lagebild police / ville / SWK : graphiques dans le temps, 10 arrêts, commandes |
-| http://localhost:8000/qr | QR codes à projeter ou imprimer (fans = public, police = avec clé) |
+| http://localhost:8000/dashboard | Lagebild police / ville / SWK (**connexion admin**) : graphiques dans le temps, 10 arrêts, commandes |
+| http://localhost:8000/qr | QR codes à projeter ou imprimer → https://overshoot-saline-debtor.ngrok-free.dev |
 | http://localhost:8000/docs | Documentation interactive de l'API |
 
 ### Pour la démo devant le jury
 
 ```bash
-# .env : POLICE_KEY=<un mot de passe>  (protège les commandes police et le QR police)
+# Une fois : créer un compte admin (le mot de passe est demandé, jamais affiché)
+python -m tools.admin add polizei
 # Terminal 1 : l'API
 uvicorn backend.main:app --host 0.0.0.0 --port 8000
 # Terminal 2 : URL publique (ne plus fermer ensuite !)
-ngrok http 8000
+ngrok http --url=overshoot-saline-debtor.ngrok-free.dev 8000   # anciennes versions : --domain=…
 # Terminal 3 : nouveau match, 1 min réelle = 10 min de match, comptages réalistes aux 10 arrêts
 python simulation/fake_counts.py --reset --speed 10
-# QR codes : ouvrir https://xxxx.ngrok-free.app/qr  (ou : python tools/make_qr.py https://xxxx.ngrok-free.app)
+# QR codes : ouvrir /qr (ou : python tools/make_qr.py) → toujours https://overshoot-saline-debtor.ngrok-free.dev
 ```
 
 Remettre la démo à zéro : bouton « Neustart » du tableau de bord, ou `python simulation/fake_counts.py --reset`.
 
 ### Scénario de démo (environ 3 min)
 
-Avant le pitch : API + ngrok lancés, `/dashboard#key=…` ouvert sur l'ordinateur projeté, `/qr` affiché.
+Avant le pitch : API + ngrok lancés, connecté sur `/dashboard` (ordinateur projeté), `/qr` affiché.
 **Ne lancer `fake_counts.py` qu'au moment indiqué.** Avec `--speed 20`, 1 s réelle = 20 s de match :
 le pic (minute 25 à 50 après le coup de sifflet) arrive environ 1 min 15 après le lancement.
 
@@ -82,7 +83,18 @@ static/dashboard.html   Lagebild (DE/EN, Chart.js)
 static/qr.html          Page des QR codes
 static/img/             Photos (voir static/img/CREDITS.md : droits à vérifier)
 tools/make_qr.py        QR codes en PNG, hors ligne
+tools/admin.py          Comptes admin : python -m tools.admin add|list|remove <nom>
+backend/auth.py         Mots de passe (PBKDF2) et sessions
 ```
+
+## Comptes admin
+
+- Le tableau de bord `/dashboard` demande un **nom d'utilisateur et un mot de passe**. Les fans n'en ont pas besoin.
+- Créer un compte : `python -m tools.admin add <nom>` (mot de passe d'au moins 8 caractères, tapé deux fois, invisible).
+  Ou `ADMIN_USER` / `ADMIN_PASSWORD` dans `.env` : le compte est créé au démarrage s'il n'y a encore aucun admin.
+- Les mots de passe sont stockés **hachés** (PBKDF2-SHA256, sel aléatoire) dans la table `admins` ; les sessions
+  dans `sessions` (empreinte du jeton seulement). Chaque commande police est journalisée avec le nom de l'admin.
+- `POLICE_KEY` reste possible pour les scripts (`fake_counts.py --reset`), envoyé dans l'en-tête `X-Police-Key`.
 
 ## Les 10 arrêts
 
@@ -108,7 +120,8 @@ Coordonnées, numéros de ligne, fréquences et capacités sont **approximatifs*
 | POST | `/api/slot` | `train_time` (HH:MM ou vide), `reduced_mobility`, `group_size`, `choice` (now/stay/walk), `destination`, `lang` → arrêt, ligne, heure, bonus |
 | POST | `/api/report` | Bouton « Arrêt bondé » (`stop`), limité à 1 toutes les 2 min par appareil |
 | POST | `/api/count` · `/api/counts` | Comptage d'un arrêt, ou de plusieurs (`counts: [...]`) — boîtier KL-Notnetz ou simulation |
-| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` (en-tête `X-Police-Key` si `POLICE_KEY`) |
+| POST | `/api/login` · `/api/logout` · GET `/api/me` | Connexion admin (cookie de session HttpOnly, 12 h ; 5 essais ratés → pause de 5 min) |
+| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` — admin connecté (ou en-tête `X-Police-Key` pour les scripts) |
 | GET | `/api/dashboard` | Arrêts, files, recommandations (`actions`), indicateurs, horloge |
 | GET | `/api/history` | Courbes : direct par arrêt, référence SANS et prévision AVEC Betze-Takt, créneaux par 5 min, journal police |
 | GET | `/api/clock` | Horloge de démo (minute après le coup de sifflet) |
