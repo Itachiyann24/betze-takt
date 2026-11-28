@@ -89,11 +89,12 @@ backend/auth.py         Mots de passe (PBKDF2) et sessions
 
 - Page fan, carte, liste, bandeau, tableau de bord et graphiques lisent **les mêmes données** (`/api/dashboard`, `/api/history`)
   sur **la même horloge de match** (« Neustart » + vitesse dans le tableau de bord).
-- **Foule intégrée** : sans capteur ni `fake_counts.py` (par ex. sur Render), le serveur calcule lui-même les personnes
-  qui attendent à chaque arrêt avec le modèle de `simulation/crowd.py`. La voie réservée et les arrêts fermés en tiennent
-  compte, et chaque minute est enregistrée pour les graphiques. Dès que de vrais comptages arrivent (`POST /api/count(s)`),
-  ils remplacent le modèle. `DEMO_CROWD=0` dans `.env` pour le désactiver.
-- Les fans inscrits par l'appli s'ajoutent toujours aux comptages (de leur arrivée à l'arrêt jusqu'au départ du bus).
+- **Données réelles par défaut** : le tableau de bord et les graphiques ne bougent qu'avec les réservations des fans
+  (page fan) et les comptages reçus (`POST /api/count(s)`, `fake_counts.py`, boîtier). Rien n'augmente tout seul.
+- Un fan inscrit par l'appli compte dans « Wartende » **dès sa réservation** (en route vers l'arrêt) jusqu'au départ
+  de son bus ; avec le Bleib-Bonus, seulement après ses 30 min au stade.
+- **Foule intégrée (option)** : `DEMO_CROWD=1` dans `.env` fait calculer au serveur une foule simulée
+  (`simulation/crowd.py`), remplacée par les vrais comptages dès qu'ils arrivent.
 
 ## Accès au tableau de bord
 

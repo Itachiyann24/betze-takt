@@ -170,8 +170,9 @@ class SchedulerTest(unittest.TestCase):
         r = self.s.assign_slot(choice="now", group_size=5, now=NOW)
         h, m = map(int, r["departure"].split(":"))
         dep = h * 60 + m
-        self.assertEqual(self.s.app_waiting(r["stop"], r["wait_from"] - 1), 0)   # still walking
-        self.assertEqual(self.s.app_waiting(r["stop"], r["wait_from"]), 5)       # at the stop
+        self.assertEqual(r["wait_from"], NOW)                                     # counted as soon as booked
+        self.assertEqual(self.s.app_waiting(r["stop"], NOW - 1), 0)
+        self.assertEqual(self.s.app_waiting(r["stop"], NOW), 5)                   # on the way / at the stop
         self.assertEqual(self.s.app_waiting(r["stop"], dep), 0)                  # bus has left
         stop = [x for x in self.s.dashboard(r["wait_from"])["stops"] if x["id"] == r["stop"]][0]
         self.assertEqual((stop["waiting"], stop["waiting_app"]), (5, 5))

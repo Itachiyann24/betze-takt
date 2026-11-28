@@ -102,11 +102,12 @@ match_id = db.new_live_match(time.time(), clock.whistle_clock)
 
 
 # --- Foule intégrée (une seule logique pour toutes les pages) --------------------
-# Sans capteur ni fake_counts.py (ex. sur Render), le serveur calcule lui-même la foule à chaque arrêt avec le
+# Avec DEMO_CROWD=1, sans capteur ni fake_counts.py, le serveur calcule lui-même la foule à chaque arrêt avec le
 # modèle de simulation/crowd.py (courbe « avec Betze-Takt »), sur la même horloge de démo que tout le reste.
 # La voie réservée et les arrêts fermés sont pris en compte. Dès que de vrais comptages arrivent
 # (POST /api/count(s)), ils remplacent la foule intégrée pendant EXTERNAL_TIMEOUT_S secondes.
-DEMO_CROWD = os.environ.get("DEMO_CROWD", "1").strip().lower() not in ("0", "false", "no", "nein", "off")
+# Désactivée par défaut : le tableau de bord ne montre que les vraies données (fans de l'appli, comptages).
+DEMO_CROWD = os.environ.get("DEMO_CROWD", "0").strip().lower() in ("1", "true", "yes", "ja", "on")
 EXTERNAL_TIMEOUT_S = 60
 _crowd = {"jam": None, "lane": None, "mix": 0.0, "mix_ts": time.time(), "last_saved": -1, "external_ts": 0.0}
 
