@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Betze-Takt</title>
+<style>
+  :root { --dark:#14213D; --light:#F6F4EF; --accent:#D64933; --soft:#4A5568; --ok:#1F7A4D; --warn:#B7791F; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--light); color:var(--dark); }
+  header { background:var(--dark); color:var(--light); padding:16px 20px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
+  .lang button { background:transparent; color:var(--light); border:1px solid #6b7a99; border-radius:6px; padding:4px 10px; margin-left:4px; font-size:14px; }
+  .lang button.on { background:var(--light); color:var(--dark); }
+  main { padding:20px; max-width:480px; margin:0 auto; }
+  .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:16px; border:1px solid #e2ddd2; }
+  h2 { font-size:18px; margin:0 0 12px; }
+  label { display:block; font-size:15px; margin:10px 0 6px; }
+  input[type=time], input[type=number], select { width:100%; font-size:17px; padding:10px; border-radius:8px; border:1px solid #c9c3b6; }
+  .row { display:flex; gap:8px; }
+  .opt { flex:1; padding:12px 8px; border-radius:10px; border:2px solid #d8d2c4; background:#fff; font-size:15px; text-align:center; }
+  .opt.on { border-color:var(--accent); background:#FBE8E4; }
+  .check { display:flex; align-items:center; gap:10px; font-size:16px; margin-top:12px; }
+  .check input { width:22px; height:22px; }
+  .go { width:100%; margin-top:16px; padding:16px; font-size:18px; font-weight:600; background:var(--accent); color:#fff; border:none; border-radius:12px; }
+  #result { display:none; }
+  .slot { font-size:34px; font-weight:700; margin:6px 0; }
+  .msg { font-size:16px; color:var(--soft); }
+  .ok { color:var(--ok); } .warn { color:var(--warn); }
+  .small { font-size:13px; color:var(--soft); text-align:center; margin-top:8px; }
+  .crowd { width:100%; padding:12px; font-size:15px; background:#fff; border:2px solid var(--dark); border-radius:10px; margin-top:10px; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Betze-Takt</h1>
+  <div class="lang"><button id="l-de" class="on" onclick="setLang('de')">DE</button><button id="l-en" onclick="setLang('en')">EN</button></div>
+</header>
+<main>
+  <div class="card" id="form">
+    <h2 data-t="q_train">Hast du einen Zug?</h2>
+    <div class="row">
+      <button class="opt" id="train-yes" onclick="setTrain(true)" data-t="yes">Ja</button>
+      <button class="opt on" id="train-no" onclick="setTrain(false)" data-t="no">Nein</button>
+    </div>
+    <div id="train-box" class="hide">
+      <label data-t="train_time">Abfahrt deines Zuges</label>
+      <input type="time" id="train-time" value="18:12">
+    </div>
+
+    <div id="choice-box">
+      <label data-t="dest">Wohin?</label>
+      <select id="dest">
+        <option value="">—</option>
+        <option value="Hbf">Hauptbahnhof</option>
+        <option value="P+R Ost">P+R Ost</option>
+        <option value="Innenstadt">Innenstadt</option>
+      </select>
+      <label data-t="q_choice">Wie möchtest du heimfahren?</label>
+      <div class="row">
+        <button class="opt on" id="c-now" onclick="setChoice('now')" data-t="c_now">Jetzt</button>
+        <button class="opt" id="c-stay" onclick="setChoice('stay')" data-t="c_stay">Bleib-Bonus</button>
+        <button class="opt" id="c-walk" onclick="setChoice('walk')" data-t="c_walk">Zu Fuß</button>
+      </div>
+    </div>
+
+    <label class="check"><input type="checkbox" id="pmr"> <span data-t="pmr">Eingeschränkte Mobilität</span></label>
+    <label data-t="group">Wie viele seid ihr? (Fanclub / Gruppe)</label>
+    <input type="number" id="group" min="1" max="20" value="1">
+
+    <button class="go" onclick="getSlot()" data-t="go">Meine Abfahrt</button>
+    <p class="small" data-t="privacy">Keine App, kein Konto, keine persönlichen Daten.</p>
+  </div>
+
+  <div class="card" id="result">
+    <div class="msg" id="r-msg"></div>
+    <div class="slot" id="r-slot"></div>
+    <div class="msg" id="r-detail"></div>
+    <button class="crowd" id="crowd-btn" onclick="reportCrowded()" data-t="crowded">Haltestelle überfüllt melden</button>
+    <button class="go" style="background:var(--dark)" onclick="restart()" data-t="again">Zurück</button>
+  </div>
+</main>
+
+<script>
+const T = {
+  de: { q_train:"Hast du einen Zug?", yes:"Ja", no:"Nein", train_time:"Abfahrt deines Zuges", dest:"Wohin?",
+        q_choice:"Wie möchtest du heimfahren?", c_now:"Jetzt", c_stay:"Bleib-Bonus", c_walk:"Zu Fuß",
+        pmr:"Eingeschränkte Mobilität", group:"Wie viele seid ihr? (Fanclub / Gruppe)", go:"Meine Abfahrt",
+        privacy:"Keine App, kein Konto, keine persönlichen Daten.", crowded:"Haltestelle überfüllt melden",
+        again:"Zurück", arrival:"Ankunft", people:"Personen", error:"Verbindung fehlgeschlagen. Bitte erneut versuchen." },
+  en: { q_train:"Do you have a train?", yes:"Yes", no:"No", train_time:"Your train departs at", dest:"Where to?",
+        q_choice:"How do you want to get home?", c_now:"Now", c_stay:"Stay bonus", c_walk:"On foot",
+        pmr:"Reduced mobility", group:"How many of you? (fan club / group)", go:"My departure",
+        privacy:"No app, no account, no personal data.", crowded:"Report crowded stop",
+        again:"Back", arrival:"Arrival", people:"people", error:"Connection failed. Please try again." }
+};
+let lang = "de", hasTrain = false, choice = "now", lastStop = null;
+
+function setLang(l) {
+  lang = l; document.documentElement.lang = l;
+  document.getElementById("l-de").classList.toggle("on", l === "de");
+  document.getElementById("l-en").classList.toggle("on", l === "en");
+  document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[l][e.dataset.t]; });
+}
+function setTrain(v) {
+  hasTrain = v;
+  document.getElementById("train-yes").classList.toggle("on", v);
+  document.getElementById("train-no").classList.toggle("on", !v);
+  document.getElementById("train-box").classList.toggle("hide", !v);
+  document.getElementById("choice-box").classList.toggle("hide", v);
+}
+function setChoice(c) {
+  choice = c;
+  ["now", "stay", "walk"].forEach(x => document.getElementById("c-" + x).classList.toggle("on", x === c));
+}
+async function getSlot() {
+  const body = {
+    train_time: hasTrain ? document.getElementById("train-time").value : null,
+    reduced_mobility: document.getElementById("pmr").checked,
+    group_size: parseInt(document.getElementById("group").value || "1", 10),
+    choice: hasTrain ? "now" : choice,
+    destination: hasTrain ? "Hbf" : (document.getElementById("dest").value || null),
+    lang
+  };
+  try {
+    const r = await fetch("/api/slot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json();
+    show(d);
+  } catch (e) { alert(T[lang].error); }
+}
+function show(d) {
+  document.getElementById("form").style.display = "none";
+  document.getElementById("result").style.display = "block";
+  const msg = document.getElementById("r-msg");
+  msg.textContent = d.message;
+  msg.className = "msg " + (d.status === "train_risk" || d.status === "full" ? "warn" : "ok");
+  lastStop = d.stop || null;
+  document.getElementById("r-slot").textContent = d.departure ? `${d.departure} · ${d.stop}` : "";
+  document.getElementById("r-detail").textContent = d.departure
+    ? `${d.stop_name} — ${T[lang].arrival} ${d.arrival} (${d.group_size} ${T[lang].people})` : "";
+  document.getElementById("crowd-btn").style.display = lastStop ? "block" : "none";
+}
+async function reportCrowded() {
+  if (!lastStop) return;
+  const r = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stop: lastStop }) });
+  const d = await r.json();
+  alert(d.message);
+}
+function restart() {
+  document.getElementById("form").style.display = "block";
+  document.getElementById("result").style.display = "none";
+}
+</script>
+</body>
+</html>
