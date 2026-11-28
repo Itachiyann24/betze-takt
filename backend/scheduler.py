@@ -352,7 +352,7 @@ class State:
                 "waiting": waiting, "waiting_sensor": self.waiting.get(s, 0), "waiting_app": waiting_app,
                 "boardings": self.boardings.get(s, 0),
                 "reports": reports, "est_wait_min": self.est_wait(s, nm), "level": level, "label": labels[level],
-                "travel_min": self.travel_time(s), "detour": self.kantstrasse_closed and info["via_kant"],
+                "travel_min": self.travel_time(s), "detour": self.kantstrasse_closed and info["via_kant"], "via_kant": info["via_kant"],
                 "booked": booked_n,
                 "next_departure": _fmt(next_dep) if next_dep is not None else None,
             })
