@@ -12,7 +12,7 @@ from .scheduler import STOPS
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "db" / "schema.sql"
 DEFAULT_DB = Path(os.environ.get("BETZE_DB", ROOT / "betze_takt.db"))   # BETZE_DB : autre fichier (tests)
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 @contextmanager
@@ -84,8 +84,12 @@ def new_live_match(whistle_ts: float, whistle_clock: str, path: Path | None = No
         return cur.lastrowid
 
 
-def history(match_id: int, path: Path | None = None) -> dict:
-    """Tout ce qu'il faut pour les graphiques du tableau de bord."""
+def history(match_id: int, path: Path | None = None, now_minute: float | None = None) -> dict:
+    """Tout ce qu'il faut pour les graphiques du tableau de bord.
+
+    « Wartende » = comptages des capteurs + fans inscrits par l'appli (de leur arrivée à l'arrêt
+    jusqu'au départ de leur bus, colonnes slots.wait_from / wait_until). now_minute = minutes depuis le coup de sifflet.
+    """
     with connect(path) as con:
         live = con.execute(
             "SELECT minute, stop_id, waiting FROM v_live_per_minute WHERE match_id = ? ORDER BY minute", (match_id,)
@@ -105,12 +109,21 @@ def history(match_id: int, path: Path | None = None) -> dict:
         events = con.execute(
             "SELECT minute, action, value, admin FROM police_events WHERE match_id = ? ORDER BY ts", (match_id,)
         ).fetchall()
+        app = con.execute(
+            "SELECT stop_id, wait_from, wait_until, group_size FROM slots "
+            "WHERE match_id = ? AND stop_id IS NOT NULL AND wait_from IS NOT NULL", (match_id,)
+        ).fetchall()
         recent = con.execute(
             "SELECT minute, status, stop_id, departure, group_size FROM slots WHERE match_id = ? ORDER BY ts DESC LIMIT 12",
             (match_id,),
         ).fetchall()
 
-    minutes = sorted({r["minute"] for r in live})
+    minutes = {r["minute"] for r in live}
+    if now_minute is not None:                      # toutes les minutes du match jusqu'à maintenant
+        minutes |= set(range(0, int(now_minute) + 1))
+    else:
+        minutes |= {m for r in app for m in range(int(r["wait_from"]), int(r["wait_until"]))}
+    minutes = sorted(minutes)
     index = {m: i for i, m in enumerate(minutes)}
     per_stop = {sid: [None] * len(minutes) for sid in STOPS}
     for r in live:
@@ -121,7 +134,16 @@ def history(match_id: int, path: Path | None = None) -> dict:
         for i, v in enumerate(series):
             last = v if v is not None else last
             series[i] = last
+    # fans de l'appli qui attendent à chaque minute
+    app_stop = {sid: [0] * len(minutes) for sid in STOPS}
+    for r in app:
+        for i, m in enumerate(minutes):
+            if r["wait_from"] <= m < r["wait_until"]:
+                app_stop[r["stop_id"]][i] += r["group_size"]
+    for sid in STOPS:
+        per_stop[sid] = [a + b for a, b in zip(per_stop[sid], app_stop[sid])]
     total = [sum(per_stop[s][i] for s in STOPS) for i in range(len(minutes))]
+    app_total = [sum(app_stop[s][i] for s in STOPS) for i in range(len(minutes))]
 
     buckets = sorted({r["bucket"] for r in slots})
     by_kind = {k: [0] * len(buckets) for k in ("now", "stay", "priority", "walk")}
@@ -130,7 +152,7 @@ def history(match_id: int, path: Path | None = None) -> dict:
             by_kind[r["kind"]][buckets.index(r["bucket"])] = r["fans"]
 
     return {
-        "live": {"minutes": minutes, "total": total, "stops": per_stop},
+        "live": {"minutes": minutes, "total": total, "app_total": app_total, "stops": per_stop},
         **sims,
         "slots": {"buckets": buckets, **by_kind},
         "events": [dict(e) for e in events],
