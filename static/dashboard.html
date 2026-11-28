@@ -1,112 +1,252 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Betze-Takt · Tableau de bord</title>
+<title>Betze-Takt · Lagebild</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
-  :root { --dark:#14213D; --light:#F6F4EF; --accent:#D64933; --soft:#4A5568;
-          --green:#1F7A4D; --orange:#B7791F; --red:#C0392B; --grey:#8A8F99; }
+  :root {
+    --red:#B5121B; --red-bright:#E3222C; --bg:#120707; --panel:#1E0D0D; --line:#3A1C1C;
+    --text:#F5EFE6; --soft:#BFAEA6; --paper:#F3EFE6; --ink:#141414;
+    --green:#2E9E5B; --orange:#E0A100; --crit:#FF4A4A; --grey:#7A6E6A;
+    --display: "Anton", Impact, "Arial Narrow Bold", sans-serif;
+    --hand: "Caveat", "Segoe Print", cursive;
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --torn-bottom: polygon(0 0,100% 0,100% 84%,97% 90%,93% 83%,89% 92%,84% 85%,79% 93%,74% 84%,69% 91%,63% 83%,58% 92%,52% 85%,47% 93%,41% 84%,36% 91%,30% 83%,25% 92%,19% 85%,14% 93%,9% 84%,4% 91%,0 85%);
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--light); color:var(--dark); }
-  header { background:var(--dark); color:var(--light); padding:16px 28px; display:flex; justify-content:space-between; align-items:center; }
-  header h1 { margin:0; font-size:24px; }
-  header span { font-size:14px; opacity:.8; }
-  main { padding:24px 28px; display:grid; grid-template-columns: 2fr 1fr; gap:24px; }
-  .card { background:#fff; border-radius:14px; padding:20px; border:1px solid #e2ddd2; }
-  h2 { font-size:18px; margin:0 0 14px; }
-  .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; grid-column: 1 / -1; }
-  .kpi { background:#fff; border-radius:12px; padding:14px 16px; border:1px solid #e2ddd2; }
-  .kpi .v { font-size:30px; font-weight:700; }
-  .kpi .l { font-size:13px; color:var(--soft); }
-  .stop { margin-bottom:16px; }
-  .stop .top { display:flex; justify-content:space-between; font-size:15px; margin-bottom:6px; }
-  .bar { height:16px; background:#ece8df; border-radius:8px; overflow:hidden; }
-  .fill { height:100%; border-radius:8px; transition: width .6s; }
-  .badge { font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; color:#fff; margin-left:6px; }
-  .green { background:var(--green); } .orange { background:var(--orange); } .red { background:var(--red); } .closed { background:var(--grey); }
-  .reco { background:#FDF1E0; border-left:4px solid var(--orange); padding:10px 12px; margin-bottom:8px; font-size:15px; }
-  .none { color:var(--soft); font-size:14px; }
-  .toggle { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid #eee; font-size:15px; }
-  .toggle button { padding:6px 14px; border-radius:8px; border:1px solid var(--dark); background:#fff; font-size:14px; cursor:pointer; }
-  .toggle button.on { background:var(--dark); color:#fff; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--text);
+         background: var(--noise), radial-gradient(ellipse at top, #2A0B0B 0%, var(--bg) 60%); background-color:var(--bg); min-height:100vh; }
+  button { font-family:inherit; cursor:pointer; }
+
+  header {
+    background: var(--noise), var(--red); color:#fff; padding:16px 28px 34px; clip-path: var(--torn-bottom);
+    display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;
+  }
+  header h1 { margin:0; font-family:var(--display); font-weight:400; font-size:40px; letter-spacing:1px; text-transform:uppercase; line-height:1; }
+  header h1 small { display:block; font-family:var(--hand); font-size:24px; text-transform:none; letter-spacing:0; margin-top:4px; transform:rotate(-1deg); }
+  .right { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  #updated { font-size:13px; opacity:.9; }
+  #updated.lost { opacity:1; background:var(--ink); color:#fff; padding:4px 10px; font-weight:700; border-left:5px solid var(--crit); }
+  .lang { display:flex; border:2px solid #fff; overflow:hidden; }
+  .lang button { background:transparent; color:#fff; border:0; padding:5px 12px; font-weight:700; font-size:14px; }
+  .lang button.on { background:#fff; color:var(--red); }
+
+  main { padding:8px 28px 28px; display:grid; grid-template-columns: 2fr 1fr; gap:20px; }
+  .card { background:var(--panel); border:1px solid var(--line); padding:20px; position:relative; }
+  h2 { font-family:var(--display); font-weight:400; font-size:22px; letter-spacing:1px; text-transform:uppercase; margin:0 0 16px; color:var(--text); }
+  h2::after { content:""; display:block; width:48px; height:4px; background:var(--red-bright); margin-top:6px; }
+
+  .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:14px; grid-column: 1 / -1; }
+  .kpi { background: var(--noise), var(--paper); color:var(--ink); padding:14px 16px; box-shadow: 4px 4px 0 var(--red); }
+  .kpi:nth-child(odd) { transform: rotate(-.6deg); } .kpi:nth-child(even) { transform: rotate(.5deg); }
+  .kpi .v { font-family:var(--display); font-size:44px; line-height:1.05; }
+  .kpi .l { font-size:13px; font-weight:600; color:#4A4440; }
+
+  .stop { margin-bottom:18px; }
+  .stop .top { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; font-size:15px; margin-bottom:8px; }
+  .stop .name { font-weight:700; }
+  .stop .meta { color:var(--soft); }
+  .stop .detour { color:var(--orange); font-weight:700; }
+  .bar { height:18px; background:#2E1616; overflow:hidden; }
+  .fill { height:100%; transition: width .6s; }
+  .badge { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; margin-left:8px; text-transform:uppercase; letter-spacing:.5px; color:#fff; }
+  .green { background:var(--green); } .orange { background:var(--orange); color:var(--ink); } .red { background:var(--crit); } .closed { background:var(--grey); }
+
+  .reco { background: var(--noise), var(--paper); color:var(--ink); padding:12px 14px; margin-bottom:10px; font-size:15px; font-weight:600; border-left:6px solid var(--red-bright); }
+  .none { color:var(--soft); font-size:15px; font-family:var(--hand); font-size:22px; }
+
+  .toggle { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .toggle button { min-width:70px; padding:7px 14px; border:2px solid var(--text); background:transparent; color:var(--text); font-size:14px; font-weight:800; text-transform:uppercase; }
+  .toggle button.on { background:var(--red-bright); border-color:var(--red-bright); color:#fff; }
+  .toggle button:disabled { opacity:.5; cursor:wait; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+
+  @media (max-width: 800px) {
+    header { padding:14px 16px 30px; }
+    header h1 { font-size:30px; }
+    main { grid-template-columns: 1fr; padding:4px 16px 20px; gap:16px; }
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .kpi .v { font-size:34px; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>Betze-Takt · Tableau de bord</h1>
-  <span>Police · Ville · SWK — mis à jour toutes les 3 s</span>
+  <h1>Betze-Takt <small data-t="subtitle">Lagebild · Polizei · Stadt · SWK</small></h1>
+  <div class="right">
+    <div class="lang" role="group" aria-label="Sprache / Language">
+      <button id="l-de" class="on" onclick="setLang('de')">DE</button><button id="l-en" onclick="setLang('en')">EN</button>
+    </div>
+    <span id="updated"></span>
+  </div>
 </header>
 <main>
   <div class="kpis">
-    <div class="kpi"><div class="v" id="k-wait">–</div><div class="l">Fans en attente</div></div>
-    <div class="kpi"><div class="v" id="k-avg">–</div><div class="l">Attente moyenne estimée</div></div>
-    <div class="kpi"><div class="v" id="k-prio">–</div><div class="l">Places prioritaires (train, mobilité réduite)</div></div>
-    <div class="kpi"><div class="v" id="k-stay">–</div><div class="l">Bleib-Bonus pris</div></div>
+    <div class="kpi"><div class="v" id="k-wait">–</div><div class="l" data-t="k_wait">Wartende Fans</div></div>
+    <div class="kpi"><div class="v" id="k-avg">–</div><div class="l" data-t="k_avg">Geschätzte Wartezeit (Ø)</div></div>
+    <div class="kpi"><div class="v" id="k-prio">–</div><div class="l" data-t="k_prio">Prioritätsplätze (Zug, eingeschr. Mobilität)</div></div>
+    <div class="kpi"><div class="v" id="k-stay">–</div><div class="l" data-t="k_stay">Bleib-Bonus genutzt</div></div>
   </div>
 
   <div class="card">
-    <h2>Arrêts de navette</h2>
+    <h2 data-t="h_stops">Shuttle-Haltestellen</h2>
     <div id="stops"></div>
   </div>
 
   <div>
-    <div class="card" style="margin-bottom:24px">
-      <h2>Recommandations</h2>
+    <div class="card" style="margin-bottom:20px">
+      <h2 data-t="h_reco">Empfehlungen</h2>
       <div id="recos"></div>
     </div>
     <div class="card">
-      <h2>Commandes police</h2>
-      <div class="toggle">Kantstraße fermée <button id="t-kant" onclick="toggle('kantstrasse_closed')">Non</button></div>
-      <div class="toggle">Mode information seulement <button id="t-info" onclick="toggle('info_only')">Non</button></div>
+      <h2 data-t="h_police">Polizei-Steuerung</h2>
+      <div class="toggle"><span data-t="t_kant">Kantstraße gesperrt</span> <button id="t-kant" onclick="toggle('kantstrasse_closed')"></button></div>
+      <div class="toggle"><span data-t="t_info">Nur-Info-Modus</span> <button id="t-info" onclick="toggle('info_only')"></button></div>
       <div id="stop-toggles"></div>
     </div>
   </div>
 </main>
 
 <script>
-let police = {};
+// German first, English second. Every key must exist in BOTH languages.
+const T = {
+  de: { subtitle:"Lagebild · Polizei · Stadt · SWK", k_wait:"Wartende Fans", k_avg:"Geschätzte Wartezeit (Ø)",
+        k_prio:"Prioritätsplätze (Zug, eingeschr. Mobilität)", k_stay:"Bleib-Bonus genutzt",
+        h_stops:"Shuttle-Haltestellen", h_reco:"Empfehlungen", h_police:"Polizei-Steuerung",
+        t_kant:"Kantstraße gesperrt", t_info:"Nur-Info-Modus", t_stop:"Haltestelle {id} gesperrt",
+        yes:"Ja", no:"Nein", stop:"Haltestelle",
+        lv_green:"Frei", lv_orange:"Voll", lv_red:"Überlastet", lv_closed:"Von Polizei gesperrt",
+        people:"Pers.", wait:"Wartezeit", travel:"Fahrt", detour:"Umleitung Kantstraße", reports:"Meldung(en)",
+        reco_extra:"{n} zusätzliche(n) Shuttle(s) zu {name} schicken",
+        reco_move:"Nächste Fans von {from} zur Haltestelle {to} lenken",
+        none:"Alles ruhig – keine Maßnahme nötig.",
+        updated:"Aktualisiert um {t}", lost:"⚠ Verbindung verloren – neuer Versuch in 3 s",
+        connecting:"Verbinde…", post_err:"Befehl nicht gesendet. Verbindung prüfen und erneut versuchen.", locale:"de-DE" },
+  en: { subtitle:"Live view · Police · City · SWK", k_wait:"Fans waiting", k_avg:"Estimated wait (avg)",
+        k_prio:"Priority seats (train, reduced mobility)", k_stay:"Stay bonus taken",
+        h_stops:"Shuttle stops", h_reco:"Recommendations", h_police:"Police controls",
+        t_kant:"Kantstraße closed", t_info:"Information-only mode", t_stop:"Stop {id} closed",
+        yes:"Yes", no:"No", stop:"Stop",
+        lv_green:"Flowing", lv_orange:"Busy", lv_red:"Overloaded", lv_closed:"Closed by police",
+        people:"people", wait:"wait", travel:"ride", detour:"Kantstraße detour", reports:"report(s)",
+        reco_extra:"Send {n} extra shuttle(s) to {name}",
+        reco_move:"Direct the next fans from {from} to stop {to}",
+        none:"All calm – no action needed.",
+        updated:"Updated at {t}", lost:"⚠ Connection lost – retrying in 3 s",
+        connecting:"Connecting…", post_err:"Command not sent. Check the connection and try again.", locale:"en-GB" }
+};
+let lang = "de", police = {}, lastData = null, online = null, lastTime = null;
+
+function $(id) { return document.getElementById(id); }
+function tr(key, vars = {}) { return T[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+
+function setLang(l) {
+  if (!T[l]) l = "de";
+  lang = l; document.documentElement.lang = l;
+  try { localStorage.setItem("betze-lang", l); } catch (e) {}
+  $("l-de").classList.toggle("on", l === "de");
+  $("l-en").classList.toggle("on", l === "en");
+  document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[l][e.dataset.t]; });
+  document.title = "Betze-Takt · " + (l === "de" ? "Lagebild" : "Live view");
+  if (lastData) render(lastData);
+  renderStatus();
+}
+
+function renderStatus() {
+  const el = $("updated");
+  if (online === null) { el.textContent = T[lang].connecting; el.classList.remove("lost"); }
+  else if (online) { el.textContent = tr("updated", { t: lastTime.toLocaleTimeString(T[lang].locale) }); el.classList.remove("lost"); }
+  else { el.textContent = T[lang].lost; el.classList.add("lost"); }
+}
+
+// Stop names come from the API in German ("Haltestelle A → Hauptbahnhof").
+function stopName(s) { return lang === "en" ? s.name.replace(/^Haltestelle/, "Stop") : s.name; }
+
+// The API sends structured "actions" (backend/scheduler.py, State.dashboard) that we translate here.
+function recommendations(d) {
+  if (!Array.isArray(d.actions)) return d.recommendations || [];   // older API: German text as is
+  const byId = Object.fromEntries(d.stops.map(s => [s.id, s]));
+  return d.actions.map(a => {
+    if (a.type === "extra_shuttles") return tr("reco_extra", { n: a.count, name: byId[a.stop] ? stopName(byId[a.stop]) : a.stop });
+    if (a.type === "redirect") return tr("reco_move", { from: a.from, to: a.to });
+    return "";
+  }).filter(Boolean);
+}
+
+function render(d) {
+  police = d.police;
+  const loc = T[lang].locale;
+  $("k-wait").textContent = d.kpi.waiting.toLocaleString(loc);
+  $("k-avg").textContent = d.kpi.avg_wait_min + " min";
+  $("k-prio").textContent = d.kpi.priority.toLocaleString(loc);
+  $("k-stay").textContent = d.kpi.stay_bonus.toLocaleString(loc);
+
+  const max = Math.max(600, ...d.stops.map(s => s.waiting));
+  $("stops").innerHTML = d.stops.map(s => {
+    const detour = !!s.detour;
+    return `
+    <div class="stop">
+      <div class="top"><span class="name">${stopName(s)}<span class="badge ${s.level}">${T[lang]["lv_" + s.level]}</span></span>
+        <span class="meta">${s.waiting.toLocaleString(loc)} ${T[lang].people} · ~${s.est_wait_min} min ${T[lang].wait} ·
+          <span class="${detour ? "detour" : ""}">${T[lang].travel} ${s.travel_min} min${detour ? " (" + T[lang].detour + ")" : ""}</span>
+          · ${s.reports} ${T[lang].reports}</span></div>
+      <div class="bar"><div class="fill ${s.level}" style="width:${Math.round(s.waiting / max * 100)}%"></div></div>
+    </div>`;
+  }).join("");
+
+  const recos = recommendations(d);
+  $("recos").innerHTML = recos.length
+    ? recos.map(r => `<div class="reco">${r}</div>`).join("")
+    : `<div class="none">${T[lang].none}</div>`;
+
+  setBtn("t-kant", police.kantstrasse_closed);
+  setBtn("t-info", police.info_only);
+  $("stop-toggles").innerHTML = d.stops.map(s => {
+    const closed = police.closed_stops.includes(s.id);
+    return `<div class="toggle"><span>${tr("t_stop", { id: s.id })}</span>
+      <button class="${closed ? "on" : ""}" onclick="toggleStop('${s.id}', ${closed})">${closed ? T[lang].yes : T[lang].no}</button></div>`;
+  }).join("");
+}
+
 async function refresh() {
   try {
-    const d = await (await fetch("/api/dashboard")).json();
-    police = d.police;
-    document.getElementById("k-wait").textContent = d.kpi.waiting.toLocaleString("fr-FR");
-    document.getElementById("k-avg").textContent = d.kpi.avg_wait_min + " min";
-    document.getElementById("k-prio").textContent = d.kpi.priority;
-    document.getElementById("k-stay").textContent = d.kpi.stay_bonus;
-
-    const max = Math.max(600, ...d.stops.map(s => s.waiting));
-    document.getElementById("stops").innerHTML = d.stops.map(s => `
-      <div class="stop">
-        <div class="top"><b>${s.name}<span class="badge ${s.level}">${s.label}</span></b>
-          <span>${s.waiting} pers. · ~${s.est_wait_min} min · ${s.reports} signalement(s)</span></div>
-        <div class="bar"><div class="fill ${s.level}" style="width:${Math.round(s.waiting / max * 100)}%"></div></div>
-      </div>`).join("");
-
-    document.getElementById("recos").innerHTML = d.recommendations.length
-      ? d.recommendations.map(r => `<div class="reco">${r}</div>`).join("")
-      : `<div class="none">Aucune action nécessaire.</div>`;
-
-    setBtn("t-kant", police.kantstrasse_closed);
-    setBtn("t-info", police.info_only);
-    document.getElementById("stop-toggles").innerHTML = d.stops.map(s => {
-      const closed = police.closed_stops.includes(s.id);
-      return `<div class="toggle">Arrêt ${s.id} fermé
-        <button class="${closed ? "on" : ""}" onclick="toggleStop('${s.id}', ${closed})">${closed ? "Oui" : "Non"}</button></div>`;
-    }).join("");
-  } catch (e) { console.log("Erreur de mise à jour", e); }
+    const r = await fetch("/api/dashboard");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    lastData = await r.json();
+    render(lastData);
+    online = true; lastTime = new Date();
+  } catch (e) {
+    console.log("Update failed", e);
+    online = false;
+  }
+  renderStatus();
 }
 function setBtn(id, on) {
-  const b = document.getElementById(id);
-  b.textContent = on ? "Oui" : "Non";
-  b.classList.toggle("on", on);
+  const b = $(id);
+  b.textContent = on ? T[lang].yes : T[lang].no;
+  b.classList.toggle("on", !!on);
 }
 async function post(body) {
-  await fetch("/api/police", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  document.querySelectorAll(".toggle button").forEach(b => b.disabled = true);
+  try {
+    const r = await fetch("/api/police", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+  } catch (e) {
+    alert(T[lang].post_err);
+  }
+  document.querySelectorAll(".toggle button").forEach(b => b.disabled = false);
   refresh();
 }
 function toggle(key) { post({ [key]: !police[key] }); }
 function toggleStop(id, closed) { post(closed ? { open_stop: id } : { close_stop: id }); }
+
+let saved = "de";
+try { saved = localStorage.getItem("betze-lang") || "de"; } catch (e) {}
+setLang(saved);
 refresh();
 setInterval(refresh, 3000);
 </script>
