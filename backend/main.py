@@ -291,11 +291,13 @@ def get_slot(req: SlotRequest):
         train_time=req.train_time, reduced_mobility=req.reduced_mobility, group_size=req.group_size,
         choice=req.choice, destination=req.destination, lang=req.lang, now=clock.minute_of_day(),
     )
+    since = lambda m: None if m is None else (m - clock.whistle_minute) % (24 * 60)   # minute de la journée -> depuis le coup de sifflet
     with db.connect() as con:
-        con.execute("INSERT INTO slots (match_id, ts, minute, status, stop_id, departure, group_size) "
-                    "VALUES (?,?,?,?,?,?,?)",
+        con.execute("INSERT INTO slots (match_id, ts, minute, status, stop_id, departure, group_size, wait_from, wait_until) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
                     (match_id, time.time(), clock.minutes_since_whistle(), result["status"],
-                     result.get("stop"), result.get("departure"), req.group_size))
+                     result.get("stop"), result.get("departure"), req.group_size,
+                     since(result.get("wait_from")), since(result.get("wait_until"))))
     return result
 
 
@@ -380,7 +382,7 @@ def dashboard():
 @app.get("/api/history")
 def history():
     """Courbes pour les graphiques : direct (par arrêt), référence SANS et prévision AVEC Betze-Takt, créneaux."""
-    return {**db.history(match_id), "clock": clock.as_dict()}
+    return {**db.history(match_id, now_minute=clock.minutes_since_whistle()), "clock": clock.as_dict()}
 
 
 @app.post("/api/reset")

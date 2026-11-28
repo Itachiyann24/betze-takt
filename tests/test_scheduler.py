@@ -155,6 +155,37 @@ class SchedulerTest(unittest.TestCase):
         later = [x for x in self.s.dashboard(NOW + 200)["stops"] if x["id"] == r["stop"]][0]
         self.assertEqual(later["booked"], 0)   # departed buses no longer count
 
+    # --- What fans enter drives the stats ---------------------------------
+    def test_every_choice_is_counted(self):
+        self.s.assign_slot(choice="now", group_size=2, now=NOW)
+        self.s.assign_slot(choice="stay", group_size=3, now=NOW)
+        self.s.assign_slot(choice="walk", group_size=4, now=NOW)
+        self.s.assign_slot(train_time="18:12", now=NOW)
+        k = self.s.dashboard(NOW)["kpi"]
+        self.assertEqual((k["now"], k["stay_bonus"], k["walk"], k["priority"]), (2, 3, 4, 1))
+        self.assertEqual(k["requests"], 10)
+        self.assertEqual(k["slots"], 6)   # everyone except the walkers got a seat
+
+    def test_app_fan_waits_at_the_stop_until_the_bus_leaves(self):
+        r = self.s.assign_slot(choice="now", group_size=5, now=NOW)
+        h, m = map(int, r["departure"].split(":"))
+        dep = h * 60 + m
+        self.assertEqual(self.s.app_waiting(r["stop"], r["wait_from"] - 1), 0)   # still walking
+        self.assertEqual(self.s.app_waiting(r["stop"], r["wait_from"]), 5)       # at the stop
+        self.assertEqual(self.s.app_waiting(r["stop"], dep), 0)                  # bus has left
+        stop = [x for x in self.s.dashboard(r["wait_from"])["stops"] if x["id"] == r["stop"]][0]
+        self.assertEqual((stop["waiting"], stop["waiting_app"]), (5, 5))
+
+    def test_stay_bonus_fans_wait_in_the_stadium_first(self):
+        r = self.s.assign_slot(choice="stay", now=NOW)
+        self.assertGreaterEqual(r["wait_from"], NOW + 30)
+        self.assertEqual(self.s.dashboard(NOW + 5)["kpi"]["waiting_app"], 0)
+
+    def test_many_app_fans_turn_a_stop_red(self):
+        self.s.app_fans.append(("D", NOW, NOW + 60, 400))   # 400 people at Betzenberg (700/h)
+        self.assertEqual(self.s.level("D", now=NOW + 1), "red")
+        self.assertNotEqual(self.s.assign_slot(now=NOW + 1)["stop"], "D")   # next fans go elsewhere
+
     def test_dashboard_marks_kantstrasse_detour(self):
         self.s.kantstrasse_closed = True
         stops = {x["id"]: x for x in self.s.dashboard()["stops"]}

@@ -130,6 +130,16 @@ class LoginApiTest(unittest.TestCase):
         self.assertGreaterEqual(stop["booked"], 3)
         self.assertIsNotNone(stop["next_departure"])
 
+    def test_fan_choices_move_every_kpi(self):
+        before = self.client.get("/api/dashboard").json()["kpi"]
+        for body in ({"choice": "now", "group_size": 2}, {"choice": "stay"}, {"choice": "walk", "group_size": 3},
+                     {"train_time": "23:59"}, {"reduced_mobility": True}):
+            self.assertEqual(self.client.post("/api/slot", json=body).status_code, 200)
+        self.client.post("/api/report", json={"stop": "A"}, headers={"X-Forwarded-For": "10.9.9.9"})
+        k = self.client.get("/api/dashboard").json()["kpi"]
+        diff = {key: k[key] - before[key] for key in ("requests", "now", "stay_bonus", "walk", "priority", "reports")}
+        self.assertEqual(diff, {"requests": 8, "now": 2, "stay_bonus": 1, "walk": 3, "priority": 2, "reports": 1})
+
     def test_police_change_reaches_the_fan_page(self):
         self.client.post("/api/login", json={"username": "polizei", "password": TEST_PASSWORD})
         self.client.post("/api/police", json={"close_stop": "J", "info_only": True})

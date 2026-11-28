@@ -175,10 +175,14 @@
 
 <main>
   <div class="span-12 kpis">
-    <div class="kpi"><div class="v" id="k-wait">–</div><div class="l" data-t="k_wait">Wartende Fans</div></div>
+    <div class="kpi"><div class="v" id="k-wait">–</div><div class="l"><span data-t="k_wait">Wartende Fans</span> · <span id="k-wait-app"></span></div></div>
     <div class="kpi"><div class="v" id="k-avg">–</div><div class="l" data-t="k_avg">Ø Wartezeit (gewichtet)</div></div>
-    <div class="kpi"><div class="v" id="k-prio">–</div><div class="l" data-t="k_prio">Prioritätsplätze (Zug, eingeschr. Mobilität)</div></div>
+    <div class="kpi"><div class="v" id="k-req">–</div><div class="l" data-t="k_req">Anfragen per App (Personen)</div></div>
+    <div class="kpi"><div class="v" id="k-now">–</div><div class="l" data-t="k_now">Fahren jetzt</div></div>
     <div class="kpi"><div class="v" id="k-stay">–</div><div class="l" data-t="k_stay">Bleib-Bonus genutzt</div></div>
+    <div class="kpi"><div class="v" id="k-prio">–</div><div class="l" data-t="k_prio">Prioritätsplätze (Zug, eingeschr. Mobilität)</div></div>
+    <div class="kpi"><div class="v" id="k-walk">–</div><div class="l" data-t="k_walk">Gehen zu Fuß</div></div>
+    <div class="kpi"><div class="v" id="k-rep">–</div><div class="l" data-t="k_rep">Meldungen „überfüllt“ (10 Min.)</div></div>
   </div>
 
   <div class="card span-8">
@@ -191,6 +195,12 @@
   <div class="card span-4">
     <h2 data-t="h_reco">Empfehlungen</h2>
     <div id="recos" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card span-12">
+    <h2 data-t="h_app">Per App: Fans an den Haltestellen</h2>
+    <p class="sub" data-t="sub_app">Fans, die eine Abfahrt bekommen haben: von ihrer Ankunft an der Haltestelle bis zur Abfahrt ihres Busses.</p>
+    <div class="chartbox short"><canvas id="ch-app" aria-label="Line chart"></canvas></div>
   </div>
 
   <div class="card span-12">
@@ -239,7 +249,11 @@
 const T = {
   de: { subtitle:"Lagebild · Polizei · Stadt · SWK", k_wait:"Wartende Fans", k_avg:"Ø Wartezeit (gewichtet)",
         k_prio:"Prioritätsplätze (Zug, eingeschr. Mobilität)", k_stay:"Bleib-Bonus genutzt",
-        h_total:"Wartende über die Zeit", sub_total:"Alle 10 Haltestellen, Minuten nach Abpfiff. Heute live gegen zwei Simulationen.",
+        k_req:"Anfragen per App (Personen)", k_now:"Fahren jetzt", k_walk:"Gehen zu Fuß", k_rep:"Meldungen „überfüllt“ (10 Min.)",
+        k_wait_app:"davon {n} per App",
+        h_app:"Per App: Fans an den Haltestellen", sub_app:"Fans, die eine Abfahrt bekommen haben: von ihrer Ankunft an der Haltestelle bis zur Abfahrt ihres Busses.",
+        app_line:"Wartende per App",
+        h_total:"Wartende über die Zeit", sub_total:"Alle 10 Haltestellen (Zählung + per App), Minuten nach Abpfiff. Heute live gegen zwei Simulationen.",
         table:"Daten als Tabelle", h_reco:"Empfehlungen", h_stops:"Haltestellen",
         sub_stops:"Wartende pro Haltestelle seit Abpfiff (gleiche Skala für alle Kacheln).",
         h_map:"Karte", h_slots:"Vergebene Abfahrten", sub_slots:"Fans pro 5 Minuten nach Art der Abfahrt.",
@@ -269,7 +283,11 @@ const T = {
         True:"ja", False:"nein", locale:"de-DE" },
   en: { subtitle:"Live view · Police · City · SWK", k_wait:"Fans waiting", k_avg:"Avg wait (weighted)",
         k_prio:"Priority seats (train, reduced mobility)", k_stay:"Stay bonus taken",
-        h_total:"People waiting over time", sub_total:"All 10 stops, minutes after the final whistle. Today live against two simulations.",
+        k_req:"App requests (people)", k_now:"Leaving now", k_walk:"Walking", k_rep:"\"Crowded\" reports (10 min)",
+        k_wait_app:"{n} of them via app",
+        h_app:"Via app: fans at the stops", sub_app:"Fans who got a departure: from reaching their stop until their bus leaves.",
+        app_line:"Waiting via app",
+        h_total:"People waiting over time", sub_total:"All 10 stops (counts + app), minutes after the final whistle. Today live against two simulations.",
         table:"Data as a table", h_reco:"Recommendations", h_stops:"Stops",
         sub_stops:"People waiting per stop since the final whistle (same scale on every tile).",
         h_map:"Map", h_slots:"Departures handed out", sub_slots:"Fans per 5 minutes by type of departure.",
@@ -302,7 +320,7 @@ const LEVEL_COLOR = { green:"#0ca30c", orange:"#fab219", red:"#d03b3b", closed:"
 const S = { s1:"#3987e5", s2:"#d95926", s3:"#199e70", s4:"#c98500", grid:"#3A1C1C", tick:"#BFAEA6", text:"#F5EFE6", surface:"#1E0D0D" };
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let lang = "de", police = {}, dash = null, hist = null, online = null, lastTime = null, chTotal = null, chSlots = null;
+let lang = "de", police = {}, dash = null, hist = null, online = null, lastTime = null, chTotal = null, chSlots = null, chApp = null;
 let me = { logged_in: false };
 
 function $(id) { return document.getElementById(id); }
@@ -322,6 +340,7 @@ function setLang(l) {
   if (me.logged_in) $("username").textContent = tr("logged_as", { u: me.username });
   if (chTotal) { chTotal.destroy(); chTotal = null; }
   if (chSlots) { chSlots.destroy(); chSlots = null; }
+  if (chApp) { chApp.destroy(); chApp = null; }
   renderAll();
 }
 
@@ -375,6 +394,28 @@ function totalChart() {
   });
 }
 
+function appChart() {
+  if (!hist) return;
+  const pts = hist.live.minutes.map((m, i) => ({ x: m, y: (hist.live.app_total || [])[i] || 0 }));
+  if (chApp) { chApp.data.datasets[0].data = pts; chApp.update("none"); return; }
+  chApp = new Chart($("ch-app"), {
+    type: "line",
+    data: { datasets: [{ label: T[lang].app_line, data: pts, borderColor: S.s1, backgroundColor: "rgba(57,135,229,.18)",
+                         fill: true, borderWidth: 2, pointRadius: 0, stepped: true }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: REDUCED ? false : { duration: 600 },
+      interaction: { mode: "index", intersect: false, axis: "x" },
+      scales: {
+        x: { type: "linear", min: 0, max: 150, title: { display: true, text: T[lang].minute }, ticks: { stepSize: 15 }, grid: { color: S.grid } },
+        y: { beginAtZero: true, suggestedMax: 10, title: { display: true, text: T[lang].fans }, ticks: { precision: 0 }, grid: { color: S.grid } }
+      },
+      plugins: { legend: { display: false },
+                 tooltip: { backgroundColor: "#0c0505", borderColor: S.grid, borderWidth: 1,
+                            callbacks: { title: it => `${T[lang].minute} ${Math.round(it[0].parsed.x)}`, label: it => ` ${T[lang].app_line}: ${fmt(it.parsed.y)}` } } }
+    }
+  });
+}
+
 function slotsChart() {
   if (!hist) return;
   const s = hist.slots;
@@ -421,7 +462,7 @@ function renderTiles() {
     <div class="tile">
       <div class="top"><div class="nm">${s.id} · ${esc(s.name)}<small>${esc(s.line)} → ${esc(s.dest)}</small></div>
         <span class="badge ${s.level}">${esc(T[lang]["lv_" + s.level])}</span></div>
-      <div class="num">${fmt(s.waiting)}<span>~${s.est_wait_min} min ${esc(T[lang].wait)}</span></div>
+      <div class="num">${fmt(s.waiting)}<span>~${s.est_wait_min} min ${esc(T[lang].wait)}${s.waiting_app ? ` · 📱 ${fmt(s.waiting_app)}` : ""}</span></div>
       ${sparkline(series[s.id], max, LEVEL_COLOR[s.level] === LEVEL_COLOR.closed ? S.tick : S.s1)}
       <div class="meta"><span class="${s.detour ? "detour" : ""}">${esc(T[lang].travel)} ${s.travel_min} min${s.detour ? " (" + esc(T[lang].detour) + ")" : ""}</span>
         · ${fmt(s.capacity_per_hour)}${T[lang].per_h} · ${s.reports} ${esc(T[lang].reports)}</div>
@@ -498,13 +539,19 @@ function renderFeed() {
 
 function renderAll() {
   if (dash) {
-    countTo("k-wait", dash.kpi.waiting);
-    countTo("k-avg", dash.kpi.avg_wait_min, " min");
-    countTo("k-prio", dash.kpi.priority);
-    countTo("k-stay", dash.kpi.stay_bonus);
+    const k = dash.kpi;
+    countTo("k-wait", k.waiting);
+    $("k-wait-app").textContent = tr("k_wait_app", { n: fmt(k.waiting_app || 0) });
+    countTo("k-avg", k.avg_wait_min, " min");
+    countTo("k-req", k.requests || 0);
+    countTo("k-now", k.now || 0);
+    countTo("k-stay", k.stay_bonus);
+    countTo("k-prio", k.priority);
+    countTo("k-walk", k.walk);
+    countTo("k-rep", k.reports || 0);
   }
   renderTiles(); renderMap(); renderRecos(); renderPolice(); renderStatus(); renderFeed();
-  totalChart(); slotsChart(); totalTable();
+  totalChart(); appChart(); slotsChart(); totalTable();
 }
 
 async function refresh() {
