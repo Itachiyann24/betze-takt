@@ -6,5 +6,7 @@ while read local_ref local_sha remote_ref remote_sha; do
     exit 1
   fi
 done
-python3 -m unittest discover -s tests -q || { echo "Tests fail: push cancelled." >&2; exit 1; }
+# Windows has "python", Linux/macOS have "python3" (the Windows "python3" is a Store shortcut).
+if python3 --version >/dev/null 2>&1; then PY=python3; else PY=python; fi
+"$PY" -m unittest discover -s tests -q || { echo "Tests fail: push cancelled." >&2; exit 1; }
 exit 0
