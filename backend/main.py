@@ -108,10 +108,10 @@ def get_slot(req: SlotRequest):
 @app.post("/api/report")
 def report(req: ReportRequest, request: Request):
     if req.stop not in STOPS:
-        raise HTTPException(404, "Arrêt inconnu")
+        raise HTTPException(404, "Unknown stop")
     key = request.client.host if request.client else "?"
     if time.time() - _last_report.get(key, 0) < 120:
-        return {"ok": False, "message": "Merci, ton signalement est déjà pris en compte."}
+        return {"ok": False, "message": "Danke, schon gemeldet! / Thanks, already reported!"}
     _last_report[key] = time.time()
     state.report_crowded(req.stop)
     with db() as con:
@@ -123,7 +123,7 @@ def report(req: ReportRequest, request: Request):
 def count(req: CountRequest):
     """Appelé par la simulation (simulation/fake_counts.py) ou par le boîtier KL-Notnetz."""
     if req.stop not in STOPS:
-        raise HTTPException(404, "Arrêt inconnu")
+        raise HTTPException(404, "Unknown stop")
     state.set_count(req.stop, waiting=req.waiting, boardings=req.boardings)
     with db() as con:
         con.execute("INSERT INTO counts VALUES (?,?,?,?)", (time.time(), req.stop, req.waiting, req.boardings))

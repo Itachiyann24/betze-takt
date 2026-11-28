@@ -22,9 +22,9 @@ KANT_DETOUR_MIN = 8      # détour si la Kantstraße est fermée
 HORIZON_MIN = 120        # on planifie les départs sur 2 heures
 
 STOPS = {
-    "A": {"name": "Arrêt A → Hauptbahnhof", "dest": "Hbf", "travel": 12, "accessible": True, "via_kant": True},
-    "B": {"name": "Arrêt B → P+R Ost", "dest": "P+R Ost", "travel": 10, "accessible": False, "via_kant": True},
-    "C": {"name": "Arrêt C → Innenstadt", "dest": "Innenstadt", "travel": 9, "accessible": True, "via_kant": False},
+    "A": {"name": "Haltestelle A → Hauptbahnhof", "dest": "Hbf", "travel": 12, "accessible": True, "via_kant": True},
+    "B": {"name": "Haltestelle B → P+R Ost", "dest": "P+R Ost", "travel": 10, "accessible": False, "via_kant": True},
+    "C": {"name": "Haltestelle C → Innenstadt", "dest": "Innenstadt", "travel": 9, "accessible": True, "via_kant": False},
 }
 
 TEXT = {
