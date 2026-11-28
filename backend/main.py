@@ -117,6 +117,7 @@ class CountBatch(BaseModel):
 
 class PoliceRequest(BaseModel):
     kantstrasse_closed: Optional[bool] = None
+    bus_lane: Optional[bool] = None
     info_only: Optional[bool] = None
     close_stop: Optional[str] = None
     open_stop: Optional[str] = None
@@ -276,6 +277,9 @@ def police(req: PoliceRequest, request: Request):
     if req.info_only is not None:
         state.info_only = req.info_only
         events.append(("info_only", str(req.info_only)))
+    if req.bus_lane is not None:
+        state.bus_lane = req.bus_lane
+        events.append(("bus_lane", str(req.bus_lane)))
     if req.close_stop in STOPS:
         state.closed_stops.add(req.close_stop)
         events.append(("close_stop", req.close_stop))
