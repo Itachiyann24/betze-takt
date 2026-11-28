@@ -1,7 +1,8 @@
 """Unit tests for the slot logic. Run: python -m unittest discover -s tests -v"""
+import math
 import unittest
 
-from backend.scheduler import KANT_DETOUR_MIN, STOPS, TRAFFIC_DELAY_MIN, State, priority_seats
+from backend.scheduler import FULL_WAIT_MIN, KANT_DETOUR_MIN, STOPS, TRAFFIC_DELAY_MIN, State, priority_seats
 
 NOW = 17 * 60 + 20  # 17:20, final whistle
 HBF_STOPS = {s for s, v in STOPS.items() if v["dest"] == "Hbf"}
@@ -100,9 +101,12 @@ class SchedulerTest(unittest.TestCase):
         self.assertTrue(d["recommendations"])
 
     def test_dashboard_actions_are_structured(self):
-        self.s.set_count("A", waiting=1800)   # 25 min worth = 916 people, 884 too many -> 9 buses
+        self.s.set_count("A", waiting=1800)
+        a = STOPS["A"]
+        ok_people = a["seats"] * FULL_WAIT_MIN // a["headway"]   # people served within FULL_WAIT_MIN
+        expected = math.ceil((1800 - ok_people) / a["seats"])
         actions = self.s.dashboard()["actions"]
-        self.assertIn({"type": "extra_shuttles", "stop": "A", "count": 9}, actions)
+        self.assertIn({"type": "extra_shuttles", "stop": "A", "count": expected}, actions)
         redirect = [a for a in actions if a["type"] == "redirect"][0]
         self.assertEqual(redirect["from"], "A")
         self.assertNotEqual(redirect["to"], "A")
