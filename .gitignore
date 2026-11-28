@@ -4,3 +4,4 @@ __pycache__/
 *.db
 simulation/*.png
 tools/*.png
+.env
