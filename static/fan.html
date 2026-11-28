@@ -11,212 +11,418 @@
 <style>
   :root {
     --red:#B5121B; --red-dark:#7E0C12; --ink:#141414; --paper:#F3EFE6; --white:#FFFFFF;
-    --soft:#5A5550; --ok:#1F7A4D; --warn:#E0A100;
+    --soft:#5A5550; --warn:#E0A100;
+    --good:#0ca30c; --warning:#fab219; --critical:#d03b3b; --closed:#8A8480;
     --display: "Anton", Impact, "Arial Narrow Bold", sans-serif;
     --hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
     --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    /* torn paper edges (clip-path polygons) */
-    --torn-bottom: polygon(0 0,100% 0,100% 90%,97% 94%,93% 89%,89% 95%,84% 90%,79% 96%,74% 89%,69% 94%,63% 88%,58% 95%,52% 90%,47% 96%,41% 89%,36% 94%,30% 88%,25% 95%,19% 90%,14% 96%,9% 89%,4% 94%,0 90%);
+    --torn-bottom: polygon(0 0,100% 0,100% 94%,97% 97%,93% 93%,89% 98%,84% 94%,79% 99%,74% 93%,69% 97%,63% 92%,58% 98%,52% 94%,47% 99%,41% 93%,36% 97%,30% 92%,25% 98%,19% 94%,14% 99%,9% 93%,4% 97%,0 94%);
     --torn-both: polygon(0 4%,5% 1%,11% 5%,17% 0,24% 4%,31% 1%,38% 5%,45% 0,52% 4%,59% 1%,66% 5%,73% 0,80% 4%,87% 1%,94% 5%,100% 2%,100% 96%,95% 99%,89% 95%,82% 100%,75% 96%,68% 99%,61% 95%,54% 100%,47% 96%,40% 99%,33% 95%,26% 100%,19% 96%,12% 99%,6% 95%,0 98%);
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   html, body { margin:0; }
-  body {
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    color:var(--ink); background: var(--noise), var(--paper); min-height:100vh;
-  }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink);
+         background: var(--noise), var(--paper); overflow-x:hidden; }
   button { font-family: inherit; cursor:pointer; }
+  img { display:block; max-width:100%; }
+  .wrap { max-width:520px; margin:0 auto; padding:0 16px; }
+  .wide { max-width:1080px; margin:0 auto; padding:0 16px; }
 
-  /* ---------- Header: red torn paper ---------- */
-  .hero {
-    background: var(--noise), var(--red); color:var(--white);
-    padding:14px 18px 40px; clip-path: var(--torn-bottom);
-  }
-  .hero .top { display:flex; justify-content:space-between; align-items:center; gap:10px; max-width:480px; margin:0 auto; }
-  .hero .tag { font-size:12px; letter-spacing:2px; text-transform:uppercase; opacity:.9; }
-  .hero h1 {
-    font-family: var(--display); font-weight:400; font-size:58px; line-height:.95; letter-spacing:1px;
-    margin:14px auto 4px; max-width:480px; text-transform:uppercase;
-  }
-  .hero h1 span { color:var(--ink); }
-  .hero .hand { font-family: var(--hand); font-size:24px; font-weight:700; margin:0 auto; max-width:480px; transform: rotate(-1.5deg); }
+  /* ---------- scroll progress + custom cursor ---------- */
+  #progress { position:fixed; top:0; left:0; height:4px; width:100%; background:var(--red); transform-origin:0 50%;
+              transform:scaleX(0); z-index:50; }
+  .cursor, .cursor-dot { position:fixed; top:0; left:0; pointer-events:none; z-index:60; border-radius:50%; display:none; }
+  .cursor { width:38px; height:38px; margin:-19px 0 0 -19px; border:2px solid var(--red);
+            transition: width .2s, height .2s, margin .2s, background .2s; mix-blend-mode:multiply; }
+  .cursor.big { width:70px; height:70px; margin:-35px 0 0 -35px; background:rgba(181,18,27,.15); }
+  .cursor-dot { width:6px; height:6px; margin:-3px 0 0 -3px; background:var(--red); }
+  @media (pointer:fine) { .cursor, .cursor-dot { display:block; } }
+
+  /* ---------- HERO ---------- */
+  .hero { position:relative; min-height:100svh; color:var(--white); overflow:hidden; clip-path:var(--torn-bottom);
+          display:flex; flex-direction:column; justify-content:flex-end; perspective:900px; background:var(--red-dark); }
+  .hero .bg { position:absolute; inset:-8% -4%; background:url("/static/img/stadium-1998.webp") center 35%/cover no-repeat;
+              will-change:transform; }
+  .hero::after { content:""; position:absolute; inset:0;
+                 background: linear-gradient(180deg, rgba(20,20,20,.35) 0%, rgba(126,12,18,.55) 45%, rgba(181,18,27,.96) 85%), var(--noise); }
+  .hero .top { position:absolute; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center;
+               padding:14px 18px; }
+  .tag { font-size:12px; letter-spacing:2px; text-transform:uppercase; }
   .lang { display:flex; border:2px solid var(--white); border-radius:4px; overflow:hidden; }
   .lang button { background:transparent; color:var(--white); border:0; padding:6px 12px; font-weight:700; font-size:14px; }
   .lang button.on { background:var(--white); color:var(--red); }
+  .hero .content { position:relative; z-index:2; padding:0 18px 90px; max-width:1080px; width:100%; margin:0 auto;
+                   transform-style:preserve-3d; will-change:transform; }
+  .live-chip { display:inline-flex; align-items:center; gap:8px; background:rgba(20,20,20,.75); padding:7px 12px; font-size:14px; font-weight:600;
+               transform: translateZ(30px); }
+  .live-chip .dot { width:9px; height:9px; border-radius:50%; background:#ff4a4a; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(255,74,74,.7); } 70% { box-shadow:0 0 0 10px rgba(255,74,74,0); } 100% { box-shadow:0 0 0 0 rgba(255,74,74,0); } }
+  .hero h1 { font-family:var(--display); font-weight:400; text-transform:uppercase; line-height:.9; letter-spacing:1px;
+             font-size: clamp(64px, 17vw, 190px); margin:16px 0 6px; transform: translateZ(60px); }
+  .hero h1 .ch { display:inline-block; transition: transform .25s ease-out; }
+  .hero h1 .dash { color:var(--white); opacity:.6; }
+  .hero .hand { font-family:var(--hand); font-size: clamp(24px, 5vw, 38px); font-weight:700; margin:0 0 22px; transform: translateZ(40px) rotate(-1.5deg); max-width:640px; }
+  .cta { display:inline-block; text-decoration:none; font-family:var(--display); font-size:24px; letter-spacing:1px; text-transform:uppercase;
+         background:var(--white); color:var(--red); padding:16px 26px; box-shadow:6px 6px 0 var(--ink); transform: translateZ(50px); }
+  .scroll-cue { position:absolute; z-index:3; left:50%; bottom:46px; transform:translateX(-50%); font-size:12px; letter-spacing:2px; text-transform:uppercase; opacity:.85; }
+  .scroll-cue::after { content:""; display:block; width:2px; height:28px; background:#fff; margin:8px auto 0; animation: cue 1.6s infinite; transform-origin:top; }
+  @keyframes cue { 0% { transform:scaleY(0); } 50% { transform:scaleY(1); } 100% { transform:scaleY(0); transform-origin:bottom; } }
 
-  main { padding:4px 16px 32px; max-width:480px; margin:0 auto; }
+  /* ---------- ticker ---------- */
+  .ticker { background:var(--ink); color:var(--white); overflow:hidden; white-space:nowrap; margin-top:-18px; position:relative; z-index:2;
+            transform: rotate(-1.2deg); padding:10px 0; }
+  .ticker .track { display:inline-flex; gap:34px; padding-left:34px; will-change:transform; font-weight:700; font-size:15px; text-transform:uppercase; letter-spacing:.5px; }
+  .ticker .item { display:inline-flex; align-items:center; gap:8px; }
+  .ticker .sw { width:10px; height:10px; border-radius:50%; display:inline-block; }
 
-  /* ---------- Paper cards ---------- */
-  .card {
-    position:relative; background: var(--white); padding:22px 18px 18px; margin:18px 0;
-    box-shadow: 0 2px 0 rgba(0,0,0,.06), 0 10px 24px -14px rgba(0,0,0,.45);
-  }
-  .card::before {           /* piece of red tape */
-    content:""; position:absolute; top:-9px; left:50%; width:84px; height:18px; margin-left:-42px;
-    background: rgba(181,18,27,.85); transform: rotate(-3deg);
-  }
-  .label {
-    display:inline-block; font-family:var(--display); text-transform:uppercase; letter-spacing:1px;
-    color:var(--red); font-size:15px; margin-bottom:6px;
-  }
-  h2 { font-size:20px; margin:0 0 12px; line-height:1.2; }
+  /* ---------- sections ---------- */
+  section { padding:64px 0; }
+  .eyebrow { font-family:var(--display); color:var(--red); letter-spacing:2px; text-transform:uppercase; font-size:15px; }
+  h2.big { font-family:var(--display); font-weight:400; text-transform:uppercase; font-size: clamp(38px, 8vw, 72px); line-height:.95; margin:6px 0 18px; }
+  .lead { font-size:18px; line-height:1.5; color:#2b2724; max-width:620px; }
+  .reveal { opacity:0; transform: translateY(40px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity:1; transform:none; }
+
+  /* how it works */
+  .how { display:grid; grid-template-columns: 1fr; gap:22px; align-items:start; }
+  .how .photo { position:relative; overflow:hidden; aspect-ratio: 4 / 5; background:var(--ink);
+                clip-path: inset(calc(var(--p, 0) * 0%) round 0); }
+  .how .photo img { width:100%; height:120%; object-fit:cover; will-change:transform; }
+  .how .photo .stamp { position:absolute; left:14px; bottom:14px; background:var(--red); color:#fff; font-family:var(--display);
+                       font-size:22px; padding:6px 12px; text-transform:uppercase; transform:rotate(-3deg); }
+  .steps { display:grid; gap:14px; }
+  .step { background:var(--white); padding:20px 18px; position:relative; box-shadow: 0 10px 24px -14px rgba(0,0,0,.45);
+          transition: transform .3s ease, box-shadow .3s ease; }
+  .step:hover { transform: translateY(-4px) rotate(-.4deg); box-shadow: 8px 8px 0 var(--red); }
+  .step .num { font-family:var(--display); font-size:46px; color:var(--red); line-height:1; }
+  .step h3 { font-size:20px; margin:6px 0 6px; }
+  .step p { margin:0; color:var(--soft); line-height:1.45; }
+  @media (min-width: 860px) { .how { grid-template-columns: 1fr 1.1fr; gap:40px; } .how .photo { position:sticky; top:40px; } }
+
+  /* live map */
+  .mapcard { background:var(--white); padding:16px; box-shadow: 0 10px 24px -14px rgba(0,0,0,.45); }
+  .mapgrid { display:grid; grid-template-columns: 1fr; gap:10px 24px; }
+  @media (min-width: 860px) { .mapgrid { grid-template-columns: 1.25fr 1fr; align-items:start; } .mapgrid .stopinfo { margin-top:0; } }
+  .map { width:100%; height:auto; display:block; touch-action:manipulation; }
+  .map .street { stroke:#ddd6c8; stroke-width:6; fill:none; stroke-linecap:round; }
+  .map .path { stroke:#bdb3a3; stroke-width:1.5; stroke-dasharray:3 4; fill:none; }
+  .map .stop { cursor:pointer; }
+  .map .stop circle.ring { fill:none; stroke-width:2; opacity:.5; transform-box:fill-box; transform-origin:center; animation: ring 2.2s infinite; }
+  .map .stop.red circle.ring { animation-duration:1.1s; }
+  @keyframes ring { 0% { transform:scale(1); opacity:.6; } 100% { transform:scale(2.4); opacity:0; } }
+  .map .stop text { font: 700 11px system-ui, sans-serif; fill:#fff; pointer-events:none; }
+  .map .stop.sel circle.dot { stroke:var(--ink); stroke-width:3; }
+  .map .stadium-label { font: 400 13px var(--display); fill:var(--ink); letter-spacing:1px; text-transform:uppercase; }
+  .stopinfo { display:flex; justify-content:space-between; gap:12px; align-items:center; border-top:2px solid var(--ink); margin-top:10px; padding-top:12px; min-height:62px; }
+  .stopinfo b { font-size:17px; }
+  .stopinfo small { display:block; color:var(--soft); margin-top:3px; }
+  .badge { display:inline-block; font-size:12px; font-weight:800; padding:3px 8px; text-transform:uppercase; letter-spacing:.5px; color:#fff; white-space:nowrap; }
+  .badge.green { background:var(--good); } .badge.orange { background:var(--warning); color:var(--ink); } .badge.red { background:var(--critical); } .badge.closed { background:var(--closed); }
+  .stoplist { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:8px; margin-top:14px; }
+  .chip { background:var(--paper); border:2px solid var(--ink); padding:8px 10px; text-align:left; font-size:14px; color:var(--ink); }
+  .chip.sel { background:var(--ink); color:#fff; }
+  .chip .w { font-family:var(--display); font-size:20px; display:block; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:13px; color:var(--soft); margin-top:10px; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; background:var(--c); }
+
+  /* ---------- form (Abfahrt) ---------- */
+  #abfahrt { background: var(--noise), #EAE4D8; }
+  .card { position:relative; background: var(--white); padding:22px 18px 18px; margin:18px 0;
+          box-shadow: 0 2px 0 rgba(0,0,0,.06), 0 10px 24px -14px rgba(0,0,0,.45); }
+  .card::before { content:""; position:absolute; top:-9px; left:50%; width:84px; height:18px; margin-left:-42px;
+                  background: rgba(181,18,27,.85); transform: rotate(-3deg); }
+  .label { display:inline-block; font-family:var(--display); text-transform:uppercase; letter-spacing:1px; color:var(--red); font-size:15px; margin-bottom:6px; }
+  .card h3 { font-size:20px; margin:0 0 12px; line-height:1.2; }
   .field { display:block; font-size:15px; font-weight:600; margin:14px 0 6px; }
-  input[type=time], input[type=number], select {
-    width:100%; font-size:18px; padding:12px; border:2px solid var(--ink); border-radius:0;
-    background:var(--white); color:var(--ink); font-family:inherit;
-  }
-  input:focus, select:focus, button:focus-visible { outline:3px solid var(--red); outline-offset:2px; }
-
+  input[type=time], input[type=number], select { width:100%; font-size:18px; padding:12px; border:2px solid var(--ink); border-radius:0;
+                                                 background:var(--white); color:var(--ink); font-family:inherit; }
+  input:focus, select:focus, button:focus-visible, a:focus-visible { outline:3px solid var(--red); outline-offset:2px; }
   .row { display:flex; gap:8px; }
-  .opt {
-    flex:1; min-height:54px; padding:10px 6px; border:2px solid var(--ink); background:var(--white);
-    color:var(--ink); font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
-  }
+  .opt { flex:1; min-height:54px; padding:10px 6px; border:2px solid var(--ink); background:var(--white); color:var(--ink);
+         font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; transition: transform .15s; }
+  .opt:active { transform: scale(.97); }
   .opt.on { background:var(--red); border-color:var(--red); color:var(--white); box-shadow: 3px 3px 0 var(--ink); }
   .hint { font-size:13px; color:var(--soft); margin:8px 0 0; }
-
   .check { display:flex; align-items:center; gap:12px; font-size:17px; font-weight:600; margin-top:4px; }
   .check input { width:26px; height:26px; accent-color: var(--red); }
-
-  .go {
-    display:block; width:100%; margin-top:6px; padding:18px; border:0;
-    font-family:var(--display); font-weight:400; font-size:24px; letter-spacing:1px; text-transform:uppercase;
-    background:var(--ink); color:var(--white); box-shadow: 5px 5px 0 var(--red);
-  }
+  .go { display:block; width:100%; margin-top:6px; padding:18px; border:0; font-family:var(--display); font-weight:400; font-size:24px;
+        letter-spacing:1px; text-transform:uppercase; background:var(--ink); color:var(--white); box-shadow: 5px 5px 0 var(--red); }
   .go:active { transform: translate(3px,3px); box-shadow: 2px 2px 0 var(--red); }
   .go:disabled { opacity:.6; }
   .err { background:var(--ink); color:var(--white); padding:10px 12px; font-weight:600; margin:16px 0 0; border-left:6px solid var(--red); }
   .small { font-size:13px; color:var(--soft); text-align:center; margin-top:14px; }
-
-  /* ---------- Result: big torn ticket ---------- */
   #result { display:none; }
-  .ticket {
-    background: var(--noise), var(--red); color:var(--white); padding:34px 22px 34px; margin:22px 0 18px;
-    clip-path: var(--torn-both); text-align:center;
-  }
+  .ticket { background: var(--noise), var(--red); color:var(--white); padding:34px 22px; margin:22px 0 18px; clip-path: var(--torn-both); text-align:center;
+            animation: drop .6s cubic-bezier(.2,.9,.3,1.3); }
+  @keyframes drop { from { transform: translateY(-30px) rotate(-3deg); opacity:0; } to { transform:none; opacity:1; } }
   .ticket.warn { background: var(--noise), var(--ink); }
   .ticket .hand { font-family:var(--hand); font-size:27px; font-weight:700; line-height:1.15; margin:0 0 6px; }
   .ticket.warn .hand { color:var(--warn); }
   .ticket .kicker { font-size:12px; letter-spacing:2px; text-transform:uppercase; opacity:.85; margin-top:10px; }
   .slot { font-family:var(--display); font-size:84px; line-height:1; letter-spacing:2px; margin:4px 0; }
   .stopname { font-family:var(--display); font-size:24px; text-transform:uppercase; letter-spacing:1px; }
-  .detail { font-size:16px; margin-top:8px; opacity:.95; }
-  .crowd {
-    width:100%; padding:14px; font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
-    background:var(--white); color:var(--ink); border:2px solid var(--ink); margin-bottom:12px;
-  }
+  .detail { font-size:16px; margin-top:8px; opacity:.95; line-height:1.4; }
+  .crowd { width:100%; padding:14px; font-size:16px; font-weight:700; text-transform:uppercase; letter-spacing:.5px;
+           background:var(--white); color:var(--ink); border:2px solid var(--ink); margin-bottom:12px; }
   .crowd:disabled { opacity:.5; }
   .go.back { background:var(--white); color:var(--ink); border:2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); font-size:20px; }
-  .hide { display:none; }
+
+  /* ---------- quote band ---------- */
+  .band { position:relative; overflow:hidden; color:#fff; padding:110px 0; background:var(--ink); clip-path: var(--torn-both); }
+  .band .bg { position:absolute; inset:-25% 0; background:url("/static/img/stadium-roof.webp") center/cover no-repeat; opacity:.55; will-change:transform; }
+  .band::after { content:""; position:absolute; inset:0; background: linear-gradient(90deg, rgba(126,12,18,.9), rgba(20,20,20,.35)); }
+  .band .inner { position:relative; z-index:2; }
+  .band q { font-family:var(--hand); font-size: clamp(34px, 7vw, 64px); font-weight:700; line-height:1.05; display:block; quotes:"„" "“"; }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:14px; margin-top:28px; }
+  .stat { border-top:3px solid #fff; padding-top:10px; }
+  .stat .n { font-family:var(--display); font-size:52px; line-height:1; }
+  .stat .t { font-size:14px; opacity:.9; }
+  .note { font-size:12px; opacity:.75; margin-top:14px; }
+  footer { padding:34px 0 50px; font-size:13px; color:var(--soft); text-align:center; line-height:1.6; }
+  footer a { color:var(--ink); }
+  .hide { display:none !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+    .reveal { opacity:1; transform:none; }
+    .cursor, .cursor-dot { display:none !important; }
+  }
 </style>
 </head>
 <body>
-<header class="hero">
+<div id="progress"></div>
+<div class="cursor" id="cursor"></div><div class="cursor-dot" id="cursor-dot"></div>
+
+<!-- =============== HERO =============== -->
+<header class="hero" id="top">
+  <div class="bg" id="hero-bg" role="img" aria-label="Choreo in der Westkurve des Fritz-Walter-Stadions"></div>
   <div class="top">
     <span class="tag" data-t="tag">Nach dem Spiel · Betze</span>
     <div class="lang" role="group" aria-label="Sprache / Language">
       <button id="l-de" class="on" onclick="setLang('de')">DE</button><button id="l-en" onclick="setLang('en')">EN</button>
     </div>
   </div>
-  <h1>Betze<span>-</span>Takt</h1>
-  <p class="hand" data-t="tagline">Gleiche Busse, weniger Stau – alle schneller daheim.</p>
+  <div class="content" id="hero-content">
+    <span class="live-chip"><span class="dot"></span><span id="live-chip-text">LIVE</span></span>
+    <h1 id="hero-title" aria-label="Betze-Takt">Betze-Takt</h1>
+    <p class="hand" data-t="tagline">Gleiche Busse, weniger Stau – alle schneller daheim.</p>
+    <a class="cta magnetic" href="#abfahrt" data-t="cta">Meine Abfahrt →</a>
+  </div>
+  <div class="scroll-cue" data-t="scroll">Scrollen</div>
 </header>
 
-<main>
-  <div id="form">
-    <section class="card">
-      <div class="label" data-t="s1">01 · Zug</div>
-      <h2 data-t="q_train">Hast du einen Zug?</h2>
-      <div class="row">
-        <button class="opt" id="train-yes" onclick="setTrain(true)" data-t="yes">Ja</button>
-        <button class="opt on" id="train-no" onclick="setTrain(false)" data-t="no">Nein</button>
+<div class="ticker" aria-hidden="true"><div class="track" id="ticker"></div></div>
+
+<!-- =============== SO FUNKTIONIERT'S =============== -->
+<section>
+  <div class="wide">
+    <div class="eyebrow reveal" data-t="how_eyebrow">So funktioniert's</div>
+    <h2 class="big reveal" data-t="how_title">Nicht alle auf einmal.</h2>
+    <p class="lead reveal" data-t="how_lead">Nach dem Abpfiff wollen über 10.000 Fans gleichzeitig in die Busse. Betze-Takt verteilt die Abfahrten – wie Kassen im Supermarkt: gleiche Kassen, aber die Leute kommen nach und nach.</p>
+    <div class="how" style="margin-top:28px">
+      <div class="photo reveal" id="how-photo">
+        <img src="/static/img/tifo-devil.webp" alt="Teufel-Choreo der Westkurve" id="how-img" loading="lazy">
+        <span class="stamp" data-t="stamp">Von Fans, für Fans</span>
       </div>
-      <div id="train-box" class="hide">
-        <label class="field" data-t="train_time" for="train-time">Abfahrt deines Zuges</label>
-        <input type="time" id="train-time" value="18:12">
-        <p class="hint" data-t="train_hint">Du bekommst einen Shuttle mit Priorität zum Hauptbahnhof.</p>
-      </div>
-    </section>
-
-    <section class="card" id="choice-box">
-      <div class="label" data-t="s2">02 · Heimweg</div>
-      <h2 data-t="q_choice">Wie möchtest du heimfahren?</h2>
-      <div class="row">
-        <button class="opt on" id="c-now" onclick="setChoice('now')" data-t="c_now">Jetzt</button>
-        <button class="opt" id="c-stay" onclick="setChoice('stay')" data-t="c_stay">Bleib-Bonus</button>
-        <button class="opt" id="c-walk" onclick="setChoice('walk')" data-t="c_walk">Zu Fuß</button>
-      </div>
-      <p class="hint" id="choice-hint"></p>
-      <label class="field" data-t="dest" for="dest">Wohin?</label>
-      <select id="dest">
-        <option value="" data-t="dest_any">Egal</option>
-        <option value="Hbf" data-t="dest_hbf">Hauptbahnhof</option>
-        <option value="P+R Ost">P+R Ost</option>
-        <option value="Innenstadt" data-t="dest_city">Innenstadt</option>
-      </select>
-    </section>
-
-    <section class="card">
-      <div class="label" data-t="s3">03 · Ihr</div>
-      <label class="check"><input type="checkbox" id="pmr"> <span data-t="pmr">Eingeschränkte Mobilität</span></label>
-      <label class="field" data-t="group" for="group">Wie viele seid ihr? (Fanclub / Gruppe)</label>
-      <input type="number" id="group" min="1" max="20" value="1" inputmode="numeric">
-    </section>
-
-    <button class="go" id="go-btn" onclick="getSlot()" data-t="go">Meine Abfahrt →</button>
-    <p id="err" class="err hide" role="alert"></p>
-    <p class="small" data-t="privacy">Keine App, kein Konto, keine persönlichen Daten.</p>
-  </div>
-
-  <div id="result" aria-live="polite">
-    <div class="ticket" id="ticket">
-      <p class="hand" id="r-msg"></p>
-      <div id="r-slot-box">
-        <div class="kicker" data-t="departure">Abfahrt</div>
-        <div class="slot" id="r-slot"></div>
-        <div class="stopname" id="r-stop"></div>
-        <div class="detail" id="r-detail"></div>
+      <div class="steps">
+        <div class="step reveal"><div class="num">01</div><h3 data-t="h1">Zug oder eingeschränkte Mobilität?</h3><p data-t="p1">Du fährst zuerst – mit reserviertem Platz (25 % jedes Busses) und genug Puffer bis zum Zug.</p></div>
+        <div class="step reveal"><div class="num">02</div><h3 data-t="h2">Bleib-Bonus</h3><p data-t="p2">Bleib 30 Minuten, hol dir ein Freigetränk und fahr danach fast ohne Warten heim.</p></div>
+        <div class="step reveal"><div class="num">03</div><h3 data-t="h3">Ruhigste Haltestelle</h3><p data-t="p3">Wir schicken dich zur Haltestelle mit der kürzesten Schlange – live gezählt an 10 Haltestellen.</p></div>
+        <div class="step reveal"><div class="num">04</div><h3 data-t="h4">Zu Fuß</h3><p data-t="p4">Hauptbahnhof und Innenstadt sind 12–20 Minuten entfernt. Wer läuft, macht Platz im Bus.</p></div>
       </div>
     </div>
-    <button class="crowd" id="crowd-btn" onclick="reportCrowded()" data-t="crowded">Haltestelle überfüllt melden</button>
-    <button class="go back" onclick="restart()" data-t="again">← Zurück</button>
   </div>
-</main>
+</section>
+
+<!-- =============== LIVE MAP =============== -->
+<section style="padding-top:20px">
+  <div class="wide">
+    <div class="eyebrow reveal" data-t="map_eyebrow">Live · 10 Haltestellen</div>
+    <h2 class="big reveal" data-t="map_title">Wo ist es gerade ruhig?</h2>
+    <div class="mapcard mapgrid reveal">
+      <div>
+        <svg class="map" id="map" viewBox="0 0 400 300" role="img" aria-labelledby="map-title">
+          <title id="map-title">Karte der Haltestellen rund um das Fritz-Walter-Stadion</title>
+        </svg>
+        <div class="legend">
+          <span style="--c:var(--good)" data-t="lv_green">Frei</span>
+          <span style="--c:var(--warning)" data-t="lv_orange">Voll</span>
+          <span style="--c:var(--critical)" data-t="lv_red">Überlastet</span>
+          <span style="--c:var(--closed)" data-t="lv_closed">Gesperrt</span>
+        </div>
+      </div>
+      <div>
+        <div class="stopinfo" id="stopinfo" aria-live="polite"></div>
+        <div class="stoplist" id="stoplist"></div>
+      </div>
+    </div>
+    <p class="hint" data-t="map_hint">Lage der Haltestellen vereinfacht. Zählungen: Demo-Simulation.</p>
+  </div>
+</section>
+
+<!-- =============== FORM =============== -->
+<section id="abfahrt">
+  <div class="wrap">
+    <div class="eyebrow" data-t="form_eyebrow">Deine Abfahrt</div>
+    <h2 class="big" data-t="form_title">In 10 Sekunden.</h2>
+    <div id="form">
+      <div class="card">
+        <div class="label" data-t="s1">01 · Zug</div>
+        <h3 data-t="q_train">Hast du einen Zug?</h3>
+        <div class="row">
+          <button class="opt" id="train-yes" onclick="setTrain(true)" data-t="yes">Ja</button>
+          <button class="opt on" id="train-no" onclick="setTrain(false)" data-t="no">Nein</button>
+        </div>
+        <div id="train-box" class="hide">
+          <label class="field" data-t="train_time" for="train-time">Abfahrt deines Zuges</label>
+          <input type="time" id="train-time" value="18:12">
+          <p class="hint" data-t="train_hint">Du bekommst einen Bus mit Priorität zum Hauptbahnhof.</p>
+        </div>
+      </div>
+
+      <div class="card" id="choice-box">
+        <div class="label" data-t="s2">02 · Heimweg</div>
+        <h3 data-t="q_choice">Wie möchtest du heimfahren?</h3>
+        <div class="row">
+          <button class="opt on" id="c-now" onclick="setChoice('now')" data-t="c_now">Jetzt</button>
+          <button class="opt" id="c-stay" onclick="setChoice('stay')" data-t="c_stay">Bleib-Bonus</button>
+          <button class="opt" id="c-walk" onclick="setChoice('walk')" data-t="c_walk">Zu Fuß</button>
+        </div>
+        <p class="hint" id="choice-hint"></p>
+        <label class="field" data-t="dest" for="dest">Wohin?</label>
+        <select id="dest">
+          <option value="" data-t="dest_any">Egal – kürzeste Schlange</option>
+          <option value="Hbf" data-t="dest_hbf">Hauptbahnhof</option>
+          <option value="Stadtmitte" data-t="dest_city">Stadtmitte</option>
+          <option value="P+R KL-Ost">P+R KL-Ost / Schweinsdell</option>
+          <option value="P+R Uni" data-t="dest_pruni">P+R Universität (Dunkeltälchen)</option>
+          <option value="Universität" data-t="dest_uni">Universität</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="label" data-t="s3">03 · Ihr</div>
+        <label class="check"><input type="checkbox" id="pmr"> <span data-t="pmr">Eingeschränkte Mobilität</span></label>
+        <label class="field" data-t="group" for="group">Wie viele seid ihr? (Fanclub / Gruppe)</label>
+        <input type="number" id="group" min="1" max="20" value="1" inputmode="numeric">
+      </div>
+
+      <button class="go magnetic" id="go-btn" onclick="getSlot()" data-t="go">Meine Abfahrt →</button>
+      <p id="err" class="err hide" role="alert"></p>
+      <p class="small" data-t="privacy">Keine App, kein Konto, keine persönlichen Daten.</p>
+    </div>
+
+    <div id="result" aria-live="polite">
+      <div class="ticket" id="ticket">
+        <p class="hand" id="r-msg"></p>
+        <div id="r-slot-box">
+          <div class="kicker" data-t="departure">Abfahrt</div>
+          <div class="slot" id="r-slot"></div>
+          <div class="stopname" id="r-stop"></div>
+          <div class="detail" id="r-detail"></div>
+        </div>
+      </div>
+      <button class="crowd" id="crowd-btn" onclick="reportCrowded()" data-t="crowded">Haltestelle überfüllt melden</button>
+      <button class="go back" onclick="restart()" data-t="again">← Zurück</button>
+    </div>
+  </div>
+</section>
+
+<!-- =============== QUOTE BAND =============== -->
+<section class="band" id="band">
+  <div class="bg" id="band-bg"></div>
+  <div class="wide inner">
+    <q class="reveal" data-t="quote">Wer einen Zug hat, fährt zuerst. Wer Zeit hat, bleibt mit Bonus.</q>
+    <div class="stats">
+      <div class="stat reveal"><div class="n" data-count="0" id="st-ohne">–</div><div class="t" data-t="st_ohne">Wartende in der Spitze ohne Betze-Takt</div></div>
+      <div class="stat reveal"><div class="n" data-count="0" id="st-mit">–</div><div class="t" data-t="st_mit">Wartende in der Spitze mit Betze-Takt</div></div>
+      <div class="stat reveal"><div class="n" id="st-stops">10</div><div class="t" data-t="st_stops">Haltestellen rund um den Betze</div></div>
+    </div>
+    <p class="note" data-t="st_note">Simulation mit offengelegten Annahmen (≈ 11.000 Fans im Bus), keine Messung.</p>
+  </div>
+</section>
+
+<footer class="wrap">
+  <div data-t="footer">Betze-Takt · 42-Hackathon Kaiserslautern · Keine App, kein Konto, keine persönlichen Daten.</div>
+  <div><span data-t="photos">Fotos:</span> <a href="/static/img/CREDITS.md">Bildnachweise</a></div>
+</footer>
 
 <script>
-// German first, English second. Every key must exist in BOTH languages.
+// ============================ TEXTS (German first, English second) ============================
 const T = {
-  de: { tag:"Nach dem Spiel · Betze", tagline:"Gleiche Busse, weniger Stau – alle schneller daheim.",
+  de: { tag:"Nach dem Spiel · Betze", tagline:"Gleiche Busse, weniger Stau – alle schneller daheim.", cta:"Meine Abfahrt →", scroll:"Scrollen",
+        live:"LIVE · {n} warten · Ø {w} Min.", live_off:"LIVE · keine Verbindung",
+        how_eyebrow:"So funktioniert's", how_title:"Nicht alle auf einmal.",
+        how_lead:"Nach dem Abpfiff wollen über 10.000 Fans gleichzeitig in die Busse. Betze-Takt verteilt die Abfahrten – wie Kassen im Supermarkt: gleiche Kassen, aber die Leute kommen nach und nach.",
+        stamp:"Von Fans, für Fans",
+        h1:"Zug oder eingeschränkte Mobilität?", p1:"Du fährst zuerst – mit reserviertem Platz (25 % jedes Busses) und genug Puffer bis zum Zug.",
+        h2:"Bleib-Bonus", p2:"Bleib 30 Minuten, hol dir ein Freigetränk und fahr danach fast ohne Warten heim.",
+        h3:"Ruhigste Haltestelle", p3:"Wir schicken dich zur Haltestelle mit der kürzesten Schlange – live gezählt an 10 Haltestellen.",
+        h4:"Zu Fuß", p4:"Hauptbahnhof und Innenstadt sind 12–20 Minuten entfernt. Wer läuft, macht Platz im Bus.",
+        map_eyebrow:"Live · 10 Haltestellen", map_title:"Wo ist es gerade ruhig?",
+        map_hint:"Lage der Haltestellen vereinfacht. Zählungen: Demo-Simulation.", map_pick:"Tippe auf eine Haltestelle.",
+        lv_green:"Frei", lv_orange:"Voll", lv_red:"Überlastet", lv_closed:"Gesperrt",
+        waiting:"warten", walk:"Min. zu Fuß", to:"nach", wait_est:"≈ {w} Min. Wartezeit", stadium:"Stadion",
+        form_eyebrow:"Deine Abfahrt", form_title:"In 10 Sekunden.",
         s1:"01 · Zug", s2:"02 · Heimweg", s3:"03 · Ihr",
         q_train:"Hast du einen Zug?", yes:"Ja", no:"Nein", train_time:"Abfahrt deines Zuges",
-        train_hint:"Du bekommst einen Shuttle mit Priorität zum Hauptbahnhof.",
+        train_hint:"Du bekommst einen Bus mit Priorität zum Hauptbahnhof.",
         q_choice:"Wie möchtest du heimfahren?", c_now:"Jetzt", c_stay:"Bleib-Bonus", c_walk:"Zu Fuß",
         h_now:"Nächster freier Platz an der ruhigsten Haltestelle.",
         h_stay:"Bleib 30 Min., hol dir ein Freigetränk – dann fast ohne Warten heim.",
-        h_walk:"Runter in die Stadt zu Fuß – du machst Platz im Shuttle.",
-        dest:"Wohin?", dest_any:"Egal", dest_hbf:"Hauptbahnhof", dest_city:"Innenstadt",
+        h_walk:"Runter in die Stadt zu Fuß – du machst Platz im Bus.",
+        dest:"Wohin?", dest_any:"Egal – kürzeste Schlange", dest_hbf:"Hauptbahnhof", dest_city:"Stadtmitte",
+        dest_pruni:"P+R Universität (Dunkeltälchen)", dest_uni:"Universität",
         pmr:"Eingeschränkte Mobilität", group:"Wie viele seid ihr? (Fanclub / Gruppe)", go:"Meine Abfahrt →",
         privacy:"Keine App, kein Konto, keine persönlichen Daten.", departure:"Abfahrt",
         crowded:"Haltestelle überfüllt melden", again:"← Zurück", arrival:"Ankunft", people:"Personen",
-        stop:"Haltestelle", error:"Verbindung fehlgeschlagen. Bitte erneut versuchen." },
-  en: { tag:"After the match · Betze", tagline:"Same buses, less traffic – everyone home faster.",
+        stop:"Haltestelle", walk_to:"{m} Min. zu Fuß zur Haltestelle", error:"Verbindung fehlgeschlagen. Bitte erneut versuchen.",
+        quote:"Wer einen Zug hat, fährt zuerst. Wer Zeit hat, bleibt mit Bonus.",
+        st_ohne:"Wartende in der Spitze ohne Betze-Takt", st_mit:"Wartende in der Spitze mit Betze-Takt", st_stops:"Haltestellen rund um den Betze",
+        st_note:"Simulation mit offengelegten Annahmen (≈ 11.000 Fans im Bus), keine Messung.",
+        footer:"Betze-Takt · 42-Hackathon Kaiserslautern · Keine App, kein Konto, keine persönlichen Daten.", photos:"Fotos:", locale:"de-DE" },
+  en: { tag:"After the match · Betze", tagline:"Same buses, less traffic – everyone home faster.", cta:"My departure →", scroll:"Scroll",
+        live:"LIVE · {n} waiting · avg {w} min", live_off:"LIVE · no connection",
+        how_eyebrow:"How it works", how_title:"Not everyone at once.",
+        how_lead:"After the final whistle more than 10,000 fans want a bus at the same moment. Betze-Takt spreads the departures – like supermarket checkouts: same checkouts, but people arrive bit by bit.",
+        stamp:"By fans, for fans",
+        h1:"Train or reduced mobility?", p1:"You go first – with a reserved seat (25 % of every bus) and enough buffer for your train.",
+        h2:"Stay bonus", p2:"Stay 30 minutes, grab a free drink, then ride home with almost no wait.",
+        h3:"Quietest stop", p3:"We send you to the stop with the shortest queue – counted live at 10 stops.",
+        h4:"On foot", p4:"The main station and the city centre are 12–20 minutes away. Walking frees a seat on the bus.",
+        map_eyebrow:"Live · 10 stops", map_title:"Where is it calm right now?",
+        map_hint:"Stop positions simplified. Counts: demo simulation.", map_pick:"Tap a stop.",
+        lv_green:"Flowing", lv_orange:"Busy", lv_red:"Overloaded", lv_closed:"Closed",
+        waiting:"waiting", walk:"min walk", to:"to", wait_est:"≈ {w} min wait", stadium:"Stadium",
+        form_eyebrow:"Your departure", form_title:"In 10 seconds.",
         s1:"01 · Train", s2:"02 · Way home", s3:"03 · Your group",
         q_train:"Do you have a train?", yes:"Yes", no:"No", train_time:"Your train departs at",
-        train_hint:"You get a priority shuttle to the main station.",
+        train_hint:"You get a priority bus to the main station.",
         q_choice:"How do you want to get home?", c_now:"Now", c_stay:"Stay bonus", c_walk:"On foot",
         h_now:"Next free seat at the quietest stop.",
         h_stay:"Stay 30 min, grab a free drink – then ride home with almost no wait.",
-        h_walk:"Walk down to the city – you free a seat on the shuttle.",
-        dest:"Where to?", dest_any:"Any", dest_hbf:"Main station", dest_city:"City centre",
+        h_walk:"Walk down to the city – you free a seat on the bus.",
+        dest:"Where to?", dest_any:"Any – shortest queue", dest_hbf:"Main station", dest_city:"City centre",
+        dest_pruni:"P+R University (Dunkeltälchen)", dest_uni:"University",
         pmr:"Reduced mobility", group:"How many of you? (fan club / group)", go:"My departure →",
         privacy:"No app, no account, no personal data.", departure:"Departure",
         crowded:"Report crowded stop", again:"← Back", arrival:"Arrival", people:"people",
-        stop:"Stop", error:"Connection failed. Please try again." }
+        stop:"Stop", walk_to:"{m} min walk to the stop", error:"Connection failed. Please try again.",
+        quote:"If you have a train, you go first. If you have time, you stay with a bonus.",
+        st_ohne:"Peak number waiting without Betze-Takt", st_mit:"Peak number waiting with Betze-Takt", st_stops:"Stops around the Betze",
+        st_note:"Simulation with published assumptions (≈ 11,000 fans by bus), not a measurement.",
+        footer:"Betze-Takt · 42 Hackathon Kaiserslautern · No app, no account, no personal data.", photos:"Photos:", locale:"en-GB" }
 };
 const WARN_STATUSES = ["train_risk", "full", "info_only"];
-let lang = "de", hasTrain = false, choice = "now", lastStop = null, lastResult = null;
+const LEVEL_COLOR = { green:"var(--good)", orange:"var(--warning)", red:"var(--critical)", closed:"var(--closed)" };
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const FINE = window.matchMedia("(pointer: fine)").matches;
+let lang = "de", hasTrain = false, choice = "now", lastStop = null, lastResult = null, live = null, selected = null;
 
 function $(id) { return document.getElementById(id); }
+function tr(key, vars = {}) { return T[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
 
 function setLang(l) {
   if (!T[l]) l = "de";
@@ -228,7 +434,174 @@ function setLang(l) {
   $("choice-hint").textContent = T[l]["h_" + choice];
   if (!$("err").classList.contains("hide")) $("err").textContent = T[l].error;
   if (lastResult) renderDetail(lastResult);
+  renderLive();
 }
+
+// ============================ HERO TITLE (split letters) ============================
+(function splitTitle() {
+  const h = $("hero-title");
+  h.innerHTML = [..."Betze-Takt"].map((c, i) =>
+    `<span class="ch${c === "-" ? " dash" : ""}" data-i="${i}" aria-hidden="true">${c}</span>`).join("");
+})();
+
+// ============================ SCROLL & CURSOR ANIMATION ============================
+const cursor = $("cursor"), dot = $("cursor-dot");
+let mx = innerWidth / 2, my = innerHeight / 2, cx = mx, cy = my, scrollY0 = scrollY, velocity = 0, tickerX = 0;
+
+if (FINE && !REDUCED) {
+  addEventListener("pointermove", e => { mx = e.clientX; my = e.clientY; dot.style.transform = `translate(${mx}px,${my}px)`; }, { passive:true });
+  document.addEventListener("pointerover", e => { cursor.classList.toggle("big", !!e.target.closest("button, a, .stop, select, input")); });
+  // magnetic buttons: they lean towards the cursor
+  document.querySelectorAll(".magnetic").forEach(b => {
+    b.addEventListener("pointermove", e => {
+      const r = b.getBoundingClientRect();
+      const dx = (e.clientX - r.left - r.width / 2) / r.width, dy = (e.clientY - r.top - r.height / 2) / r.height;
+      b.style.translate = `${dx * 12}px ${dy * 10}px`;
+    });
+    b.addEventListener("pointerleave", () => { b.style.translate = ""; });
+  });
+}
+
+const reveals = new IntersectionObserver(entries => entries.forEach(en => {
+  if (en.isIntersecting) { en.target.classList.add("in"); reveals.unobserve(en.target); }
+}), { threshold: 0.15 });
+document.querySelectorAll(".reveal").forEach(el => reveals.observe(el));
+
+function frame() {
+  const y = scrollY, vh = innerHeight;
+  velocity = velocity * 0.9 + (y - scrollY0) * 0.1; scrollY0 = y;
+  $("progress").style.transform = `scaleX(${y / Math.max(1, document.documentElement.scrollHeight - vh)})`;
+
+  if (!REDUCED) {
+    // hero: background parallax + content tilts with the cursor and fades on scroll
+    const nx = mx / innerWidth - 0.5, ny = my / innerHeight - 0.5;
+    $("hero-bg").style.transform = `translate3d(${nx * -18}px, ${y * 0.35 + ny * -12}px, 0) scale(1.08)`;
+    const hc = $("hero-content");
+    hc.style.transform = FINE ? `rotateY(${nx * 8}deg) rotateX(${ny * -6}deg) translateY(${y * -0.15}px)` : `translateY(${y * -0.15}px)`;
+    hc.style.opacity = Math.max(0, 1 - y / (vh * 0.8));
+    if (FINE) document.querySelectorAll("#hero-title .ch").forEach(ch => {
+      const r = ch.getBoundingClientRect();
+      const d = Math.hypot(mx - (r.left + r.width / 2), my - (r.top + r.height / 2));
+      const lift = Math.max(0, 1 - d / 260);
+      ch.style.transform = `translateY(${-lift * 18}px) rotate(${(mx - r.left - r.width / 2) / 60 * lift}deg)`;
+    });
+    // custom cursor follows with a little delay
+    cx += (mx - cx) * 0.18; cy += (my - cy) * 0.18;
+    cursor.style.transform = `translate(${cx}px,${cy}px)`;
+    // ticker: drifts, faster when you scroll
+    tickerX -= 0.6 + Math.min(12, Math.abs(velocity) * 0.4);
+    const tk = $("ticker"); const half = tk.scrollWidth / 2;
+    if (half > 0 && -tickerX > half) tickerX += half;
+    tk.style.transform = `translateX(${tickerX}px)`;
+    // "how it works" photo: opens up while scrolling into view, image drifts
+    const ph = $("how-photo").getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, 1 - (ph.top - vh * 0.2) / (vh * 0.8)));
+    $("how-photo").style.clipPath = `inset(${(1 - p) * 12}% ${(1 - p) * 8}% round ${(1 - p) * 30}px)`;
+    $("how-img").style.transform = `translateY(${-p * 12}%) scale(${1.15 - p * 0.15})`;
+    // quote band background parallax
+    const bd = $("band").getBoundingClientRect();
+    $("band-bg").style.transform = `translateY(${(bd.top + bd.height / 2 - vh / 2) * -0.25}px)`;
+    // map follows the cursor a little (depth)
+    const m = $("map").getBoundingClientRect();
+    if (FINE && my > m.top - 100 && my < m.bottom + 100) {
+      const ox = (mx - (m.left + m.width / 2)) / m.width, oy = (my - (m.top + m.height / 2)) / m.height;
+      $("map-layer").setAttribute("transform", `translate(${ox * -6} ${oy * -6})`);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ============================ LIVE DATA (map, ticker, hero chip) ============================
+function project(stops, stadium) {
+  const pts = [...stops, stadium];
+  const k = Math.cos(stadium.lat * Math.PI / 180);
+  const xs = pts.map(p => p.lon * k), ys = pts.map(p => p.lat);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const W = 400, H = 300, pad = 34;
+  const s = Math.min((W - 2 * pad) / (maxX - minX), (H - 2 * pad) / (maxY - minY));
+  const ox = (W - (maxX - minX) * s) / 2, oy = (H - (maxY - minY) * s) / 2;
+  return p => [ox + (p.lon * k - minX) * s, H - (oy + (p.lat - minY) * s)];
+}
+
+function renderMap() {
+  if (!live) return;
+  const P = project(live.stops, live.stadium);
+  const [sx, sy] = P(live.stadium);
+  const svg = $("map");
+  const stops = live.stops.map(s => {
+    const [x, y] = P(s);
+    return `<g class="stop ${s.level}${selected === s.id ? " sel" : ""}" data-id="${s.id}" tabindex="0" role="button"
+              aria-label="${esc(s.name)}: ${esc(T[lang]["lv_" + s.level])}">
+      <circle class="ring" cx="${x}" cy="${y}" r="11" stroke="${LEVEL_COLOR[s.level]}"></circle>
+      <circle class="dot" cx="${x}" cy="${y}" r="11" fill="${LEVEL_COLOR[s.level]}"></circle>
+      <text x="${x}" y="${y + 4}" text-anchor="middle">${s.id}</text>
+    </g>`;
+  }).join("");
+  const paths = live.stops.map(s => { const [x, y] = P(s); return `<path class="path" d="M${sx},${sy} Q${(sx + x) / 2 + (y - sy) * 0.15},${(sy + y) / 2 - (x - sx) * 0.15} ${x},${y}"/>`; }).join("");
+  svg.innerHTML = `<title id="map-title">${esc(T[lang].map_title)}</title><g id="map-layer">
+    <path class="street" d="M10,${sy - 30} C120,${sy - 60} 260,${sy + 20} 390,${sy - 10}"/>
+    <path class="street" d="M${sx - 60},290 C${sx - 20},200 ${sx + 30},120 ${sx + 10},10"/>
+    ${paths}
+    <ellipse cx="${sx}" cy="${sy}" rx="26" ry="18" fill="#B5121B" stroke="#141414" stroke-width="3"/>
+    <ellipse cx="${sx}" cy="${sy}" rx="14" ry="8" fill="#5c8f3a"/>
+    <text class="stadium-label" x="${sx}" y="${sy + 34}" text-anchor="middle">${esc(T[lang].stadium)}</text>
+    ${stops}</g>`;
+  svg.querySelectorAll(".stop").forEach(g => {
+    g.addEventListener("click", () => selectStop(g.dataset.id));
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectStop(g.dataset.id); } });
+  });
+}
+
+function selectStop(id) { selected = id; renderLive(); }
+
+function renderLive() {
+  if (!live) { $("live-chip-text").textContent = T[lang].live_off; return; }
+  const loc = T[lang].locale;
+  $("live-chip-text").textContent = tr("live", { n: live.kpi.waiting.toLocaleString(loc), w: live.kpi.avg_wait_min });
+  renderMap();
+  const s = live.stops.find(x => x.id === selected);
+  $("stopinfo").innerHTML = s
+    ? `<div><b>${s.id} · ${esc(s.name)}</b><small>${esc(s.line)} ${esc(T[lang].to)} ${esc(s.dest)} · ${s.walk_min} ${esc(T[lang].walk)}</small></div>
+       <div style="text-align:right"><span class="badge ${s.level}">${esc(T[lang]["lv_" + s.level])}</span>
+       <small>${s.waiting.toLocaleString(loc)} ${esc(T[lang].waiting)} · ${esc(tr("wait_est", { w: s.est_wait_min }))}</small></div>`
+    : `<small>${esc(T[lang].map_pick)}</small>`;
+  const sorted = [...live.stops].sort((a, b) => a.est_wait_min - b.est_wait_min);
+  $("stoplist").innerHTML = sorted.map(s => `<button class="chip${selected === s.id ? " sel" : ""}" onclick="selectStop('${s.id}')">
+      <span class="w">${s.est_wait_min} min</span>${s.id} · ${esc(s.name)}</button>`).join("");
+  const items = live.stops.map(s => `<span class="item"><span class="sw" style="background:${LEVEL_COLOR[s.level]}"></span>${s.id} ${esc(s.name)} · ${s.est_wait_min} min</span>`).join("");
+  $("ticker").innerHTML = items + items;   // twice for a seamless loop
+}
+
+async function loadLive() {
+  try {
+    const r = await fetch("/api/dashboard");
+    if (!r.ok) throw new Error();
+    live = await r.json();
+  } catch (e) { live = null; }
+  renderLive();
+}
+
+// counters in the quote band (simulation peaks from the database)
+async function loadStats() {
+  try {
+    const h = await (await fetch("/api/history")).json();
+    $("st-ohne").dataset.count = Math.max(...h.reference.total);
+    $("st-mit").dataset.count = Math.max(...h.forecast.total);
+  } catch (e) { return; }
+  const io = new IntersectionObserver(entries => entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    const el = en.target, to = +el.dataset.count, t0 = performance.now();
+    const step = now => {
+      const k = REDUCED ? 1 : Math.min(1, (now - t0) / 1400);
+      el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString(T[lang].locale);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step); io.unobserve(el);
+  }), { threshold: 0.6 });
+  ["st-ohne", "st-mit"].forEach(id => io.observe($(id)));
+}
+
+// ============================ FORM ============================
 function setTrain(v) {
   hasTrain = v;
   $("train-yes").classList.toggle("on", v);
@@ -243,16 +616,13 @@ function setChoice(c) {
 }
 function showError() { $("err").textContent = T[lang].error; $("err").classList.remove("hide"); }
 function hideError() { $("err").classList.add("hide"); }
-
-// Group size must stay between 1 and 20 (the API refuses anything else).
-function readGroupSize() {
+function readGroupSize() {   // the API accepts 1 to 20
   let size = parseInt($("group").value, 10);
   if (isNaN(size) || size < 1) size = 1;
   if (size > 20) size = 20;
-  $("group").value = size;   // show the corrected value to the fan
+  $("group").value = size;
   return size;
 }
-
 async function getSlot() {
   hideError();
   const body = {
@@ -269,22 +639,19 @@ async function getSlot() {
     const r = await fetch("/api/slot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     show(await r.json());
-  } catch (e) {
-    showError();
-  } finally {
-    btn.disabled = false;
-  }
+  } catch (e) { showError(); } finally { btn.disabled = false; }
 }
 function renderDetail(d) {
-  $("r-detail").textContent = d.departure
-    ? `→ ${d.destination} · ${T[lang].arrival} ${d.arrival} · ${d.group_size} ${T[lang].people}` : "";
-  $("r-stop").textContent = d.stop ? `${T[lang].stop} ${d.stop}` : "";
+  $("r-stop").textContent = d.stop ? `${T[lang].stop} ${d.stop} · ${d.stop_name}` : "";
+  $("r-detail").innerHTML = d.departure
+    ? `${esc(d.line)} → ${esc(d.destination)} · ${esc(T[lang].arrival)} ${d.arrival}<br>${esc(tr("walk_to", { m: d.walk_min }))} · ${d.group_size} ${esc(T[lang].people)}` : "";
 }
 function show(d) {
   lastResult = d;
   $("form").style.display = "none";
   $("result").style.display = "block";
-  $("ticket").classList.toggle("warn", WARN_STATUSES.includes(d.status));
+  const t = $("ticket"); t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
+  t.classList.toggle("warn", WARN_STATUSES.includes(d.status));
   $("r-msg").textContent = d.message || "";
   lastStop = d.stop || null;
   $("r-slot-box").style.display = d.departure ? "block" : "none";
@@ -292,7 +659,8 @@ function show(d) {
   renderDetail(d);
   $("crowd-btn").style.display = lastStop ? "block" : "none";
   $("crowd-btn").disabled = false;
-  window.scrollTo(0, 0);
+  if (lastStop) { selected = lastStop; renderLive(); }
+  $("abfahrt").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" });
 }
 async function reportCrowded() {
   if (!lastStop) return;
@@ -302,10 +670,7 @@ async function reportCrowded() {
     const r = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stop: lastStop }) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     alert((await r.json()).message);
-  } catch (e) {
-    btn.disabled = false;   // let the fan try again
-    alert(T[lang].error);
-  }
+  } catch (e) { btn.disabled = false; alert(T[lang].error); }
 }
 function restart() {
   lastResult = null;
@@ -314,10 +679,13 @@ function restart() {
   hideError();
 }
 
-// Start in the language chosen last time (German by default).
+// ============================ START ============================
 let saved = "de";
 try { saved = localStorage.getItem("betze-lang") || "de"; } catch (e) {}
 setLang(saved);
+loadLive(); setInterval(loadLive, 5000);
+loadStats();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
