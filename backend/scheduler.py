@@ -250,8 +250,10 @@ class State:
 
         stop, dep, arrival = best
         self._try_book(stop, dep, group_size, priority)
-        wait_from = start + STOPS[stop]["walk"]
-        self.app_fans.append((stop, wait_from, dep, group_size))   # compte dans « Wartende » jusqu'au départ
+        # Le fan compte dans « Wartende » dès qu'il a son créneau (en route vers l'arrêt), jusqu'au départ du bus,
+        # pour que le tableau de bord réagisse tout de suite. Bleib-Bonus : seulement après les 30 min au stade.
+        wait_from = start
+        self.app_fans.append((stop, wait_from, dep, group_size))
         self.stats["slots"] += group_size
         if priority:
             self.stats["priority"] += group_size
@@ -284,7 +286,7 @@ class State:
             "destination": info["dest"],
             "group_size": group_size,
             "bonus": (not priority and choice == "stay"),
-            "wait_from": wait_from,     # minute de la journée : arrivée à l'arrêt
+            "wait_from": wait_from,     # minute de la journée : compté dans « Wartende » à partir de là
             "wait_until": dep,          # minute de la journée : départ du bus
         }
 

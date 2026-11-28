@@ -198,7 +198,7 @@
 
   <div class="card span-8">
     <h2 data-t="h_total">Wartende über die Zeit</h2>
-    <p class="sub" data-t="sub_total">Alle 10 Haltestellen, Minuten nach Abpfiff. Heute live gegen zwei Simulationen.</p>
+    <p class="sub" data-t="sub_total">Alle 10 Haltestellen (Zählung + per App), Minuten nach Abpfiff. Simulationen per Klick auf die Legende einblenden.</p>
     <div class="chartbox"><canvas id="ch-total" aria-label="Line chart"></canvas></div>
     <details><summary data-t="table">Daten als Tabelle</summary><div id="tbl-total"></div></details>
   </div>
@@ -210,7 +210,7 @@
 
   <div class="card span-12">
     <h2 data-t="h_app">Per App: Fans an den Haltestellen</h2>
-    <p class="sub" data-t="sub_app">Fans, die eine Abfahrt bekommen haben: von ihrer Ankunft an der Haltestelle bis zur Abfahrt ihres Busses.</p>
+    <p class="sub" data-t="sub_app">Fans, die eine Abfahrt bekommen haben: ab ihrer Buchung bis zur Abfahrt ihres Busses.</p>
     <div class="chartbox short"><canvas id="ch-app" aria-label="Line chart"></canvas></div>
   </div>
 
@@ -263,9 +263,9 @@ const T = {
         k_prio:"Prioritätsplätze (Zug, eingeschr. Mobilität)", k_stay:"Bleib-Bonus genutzt",
         k_req:"Anfragen per App (Personen)", k_now:"Fahren jetzt", k_walk:"Gehen zu Fuß", k_rep:"Meldungen „überfüllt“ (10 Min.)",
         k_wait_app:"davon {n} per App",
-        h_app:"Per App: Fans an den Haltestellen", sub_app:"Fans, die eine Abfahrt bekommen haben: von ihrer Ankunft an der Haltestelle bis zur Abfahrt ihres Busses.",
+        h_app:"Per App: Fans an den Haltestellen", sub_app:"Fans, die eine Abfahrt bekommen haben: ab ihrer Buchung bis zur Abfahrt ihres Busses.",
         app_line:"Wartende per App",
-        h_total:"Wartende über die Zeit", sub_total:"Alle 10 Haltestellen (Zählung + per App), Minuten nach Abpfiff. Heute live gegen zwei Simulationen.",
+        h_total:"Wartende über die Zeit", sub_total:"Alle 10 Haltestellen (Zählung + per App), Minuten nach Abpfiff. Simulationen per Klick auf die Legende einblenden.",
         table:"Daten als Tabelle", h_reco:"Empfehlungen", h_stops:"Haltestellen",
         sub_stops:"Wartende pro Haltestelle seit Abpfiff (gleiche Skala für alle Kacheln).",
         h_map:"Karte", h_slots:"Vergebene Abfahrten", sub_slots:"Fans pro 5 Minuten nach Art der Abfahrt.",
@@ -299,9 +299,9 @@ const T = {
         k_prio:"Priority seats (train, reduced mobility)", k_stay:"Stay bonus taken",
         k_req:"App requests (people)", k_now:"Leaving now", k_walk:"Walking", k_rep:"\"Crowded\" reports (10 min)",
         k_wait_app:"{n} of them via app",
-        h_app:"Via app: fans at the stops", sub_app:"Fans who got a departure: from reaching their stop until their bus leaves.",
+        h_app:"Via app: fans at the stops", sub_app:"Fans who got a departure: from booking until their bus leaves.",
         app_line:"Waiting via app",
-        h_total:"People waiting over time", sub_total:"All 10 stops (counts + app), minutes after the final whistle. Today live against two simulations.",
+        h_total:"People waiting over time", sub_total:"All 10 stops (counts + app), minutes after the final whistle. Click the legend to show the simulations.",
         table:"Data as a table", h_reco:"Recommendations", h_stops:"Stops",
         sub_stops:"People waiting per stop since the final whistle (same scale on every tile).",
         h_map:"Map", h_slots:"Departures handed out", sub_slots:"Fans per 5 minutes by type of departure.",
@@ -381,9 +381,10 @@ function totalChart() {
   const toXY = (ms, vs) => ms.map((m, i) => ({ x: m, y: vs[i] }));
   const data = {
     datasets: [
-      { label: T[lang].live, data: toXY(hist.live.minutes, hist.live.total), borderColor: S.s1, backgroundColor: S.s1, borderWidth: 3, pointRadius: 0, tension: .25 },
-      { label: T[lang].ref, data: toXY(ref.minutes, ref.total), borderColor: S.s2, backgroundColor: S.s2, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, tension: .25 },
-      { label: T[lang].fc, data: toXY(fc.minutes, fc.total), borderColor: S.s3, backgroundColor: S.s3, borderWidth: 2, pointRadius: 0, tension: .25 },
+      { label: T[lang].live, data: toXY(hist.live.minutes, hist.live.total), borderColor: S.s1, backgroundColor: S.s1, borderWidth: 3, tension: .25,
+        pointRadius: c => c.dataIndex === c.dataset.data.length - 1 ? 6 : 0 },   // le point « maintenant » reste visible
+      { label: T[lang].ref, hidden: true, data: toXY(ref.minutes, ref.total), borderColor: S.s2, backgroundColor: S.s2, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, tension: .25 },
+      { label: T[lang].fc, hidden: true, data: toXY(fc.minutes, fc.total), borderColor: S.s3, backgroundColor: S.s3, borderWidth: 2, pointRadius: 0, tension: .25 },
     ]
   };
   const nowLine = { id: "nowLine", afterDatasetsDraw(c) {
@@ -399,7 +400,7 @@ function totalChart() {
       interaction: { mode: "index", intersect: false, axis: "x" },
       scales: {
         x: { type: "linear", min: 0, max: 150, title: { display: true, text: T[lang].minute }, ticks: { stepSize: 15 }, grid: { color: S.grid } },
-        y: { beginAtZero: true, title: { display: true, text: T[lang].waiting }, ticks: { callback: v => fmt(v) }, grid: { color: S.grid } }
+        y: { beginAtZero: true, suggestedMax: 10, title: { display: true, text: T[lang].waiting }, ticks: { precision: 0, callback: v => fmt(v) }, grid: { color: S.grid } }
       },
       plugins: {
         legend: { position: "top", align: "start", labels: { usePointStyle: true, pointStyle: "line", color: S.text, boxWidth: 28 } },
@@ -417,7 +418,8 @@ function appChart() {
   chApp = new Chart($("ch-app"), {
     type: "line",
     data: { datasets: [{ label: T[lang].app_line, data: pts, borderColor: S.s1, backgroundColor: "rgba(57,135,229,.18)",
-                         fill: true, borderWidth: 2, pointRadius: 0, stepped: true }] },
+                         fill: true, borderWidth: 2, stepped: true,
+                         pointRadius: c => c.dataIndex === c.dataset.data.length - 1 ? 6 : 0 }] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: REDUCED ? false : { duration: 600 },
       interaction: { mode: "index", intersect: false, axis: "x" },
