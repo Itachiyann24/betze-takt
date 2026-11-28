@@ -21,7 +21,7 @@ KANT_DETOUR_MIN = 8      # détour si la Kantstraße est fermée
 TRAFFIC_DELAY_MIN = 10   # retard des bus dans les bouchons d'après-match (sauf voie réservée)
 HORIZON_MIN = 150        # on planifie les départs sur 2 h 30 (dernier shuttle SWK : 1 h 30 après le match)
 BUSY_WAIT_MIN = 10       # attente estimée >= 10 min : arrêt « voll » (orange)
-FULL_WAIT_MIN = 25       # attente estimée >= 25 min : arrêt « überlastet » (rouge)
+FULL_WAIT_MIN = 20       # attente estimée >= 20 min : arrêt « überlastet » (rouge)
 FULL_REPORTS = 5         # ou 5 signalements « Arrêt bondé » en 10 min
 REPORT_WINDOW_S = 600    # on garde les signalements 10 minutes
 
