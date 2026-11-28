@@ -6,7 +6,8 @@
 > Après un match au Betze, tout le monde part en même temps et attend des heures sa navette.
 > **Betze-Takt étale les départs** : ceux qui ont un train ou une mobilité réduite passent en premier,
 > les autres partent maintenant, restent 30 min avec le **Bleib-Bonus**, ou descendent à pied.
-> **Mêmes bus, moins de bouchons, tout le monde rentre plus vite.**
+> **Mêmes navettes, un tiers d'attente en moins, et les prioritaires partent en premier.**
+> Avec une voie réservée aux navettes (décision police / ville), l'attente tombe sous 10 min.
 
 - 📋 Tâches : onglet **Issues** de ce dépôt
 - 🖥️ Présentation : https://claude.ai/artifact/SJHTp4jrjd2Xipdre6sPbv
@@ -40,6 +41,29 @@ python simulation/fake_counts.py --reset --speed 10
 ```
 
 Remettre la démo à zéro : bouton « Neustart » du tableau de bord, ou `python simulation/fake_counts.py --reset`.
+
+### Scénario de démo (environ 3 min)
+
+Avant le pitch : API + ngrok lancés, `/dashboard#key=…` ouvert sur l'ordinateur projeté, `/qr` affiché.
+**Ne lancer `fake_counts.py` qu'au moment indiqué.** Avec `--speed 20`, 1 s réelle = 20 s de match :
+le pic (minute 25 à 50 après le coup de sifflet) arrive environ 1 min 15 après le lancement.
+
+| Moment | Qui | Action | Ce que le jury voit |
+|---|---|---|---|
+| 0:00 | Yann | Le problème : ~11 000 fans en bus partent en même temps, ~32 min d'attente en moyenne | Diapositive |
+| 0:30 | Yvan | Montre le QR code : le jury scanne avec son téléphone | Page fan (photos, carte live) |
+| 0:45 | Yvan | Sur son téléphone : train à 18:12 → créneau prioritaire | « Du erreichst deinen Zug » |
+| 1:00 | Yann | Lance `python simulation/fake_counts.py https://xxxx.ngrok-free.app --reset --speed 20` | Les files montent, la courbe live démarre |
+| 1:15 | Yann | Explique les 3 choix : partir maintenant, Bleib-Bonus, à pied | Page fan |
+| 1:40 | Yann | **A Kantstraße** et **J Hauptbahnhof** passent au **rouge** | Alerte + recommandations |
+| 1:55 | Yann | Clique **Busspur für Shuttles** (rôle de la police) | Bouton « Ja », entrée dans le journal |
+| 2:10 | Yann | Les files fondent, la courbe live passe sous les deux simulations | Graphique « Wartende über die Zeit » |
+| 2:30 | Yann | Chiffres de la simulation (`simulation/resultats.md`, `python -m simulation.crowd`) + **limites** | Diapositive |
+
+Phrases clés : « mêmes navettes, un tiers d'attente en moins » ; « l'application ne règle pas les voitures,
+elle donne à la police les chiffres pour ouvrir la voie réservée » ; « ce sont des hypothèses, pas des mesures ».
+
+Si quelque chose casse : bouton « Neustart », relancer `fake_counts.py`, et montrer les graphiques.
 
 ## Structure
 
@@ -84,7 +108,7 @@ Coordonnées, numéros de ligne, fréquences et capacités sont **approximatifs*
 | POST | `/api/slot` | `train_time` (HH:MM ou vide), `reduced_mobility`, `group_size`, `choice` (now/stay/walk), `destination`, `lang` → arrêt, ligne, heure, bonus |
 | POST | `/api/report` | Bouton « Arrêt bondé » (`stop`), limité à 1 toutes les 2 min par appareil |
 | POST | `/api/count` · `/api/counts` | Comptage d'un arrêt, ou de plusieurs (`counts: [...]`) — boîtier KL-Notnetz ou simulation |
-| POST | `/api/police` | `kantstrasse_closed`, `info_only`, `close_stop`, `open_stop` (en-tête `X-Police-Key` si `POLICE_KEY`) |
+| POST | `/api/police` | `kantstrasse_closed`, `bus_lane`, `info_only`, `close_stop`, `open_stop` (en-tête `X-Police-Key` si `POLICE_KEY`) |
 | GET | `/api/dashboard` | Arrêts, files, recommandations (`actions`), indicateurs, horloge |
 | GET | `/api/history` | Courbes : direct par arrêt, référence SANS et prévision AVEC Betze-Takt, créneaux par 5 min, journal police |
 | GET | `/api/clock` | Horloge de démo (minute après le coup de sifflet) |
@@ -98,7 +122,8 @@ Coordonnées, numéros de ligne, fréquences et capacités sont **approximatifs*
 3. **Groupes / fan-clubs** → un créneau pour tout le groupe
 4. **Les autres** → l'arrêt le moins chargé ; Bleib-Bonus = départ 30 min plus tard
 
-La police garde la main : fermer un arrêt, Kantstraße fermée (détour), mode information seulement.
+La police garde la main : fermer un arrêt, Kantstraße fermée (détour), voie réservée aux navettes
+(les bus évitent les bouchons : −10 min par trajet), mode information seulement.
 
 ## Nos hypothèses (simulation)
 
@@ -106,4 +131,7 @@ Toutes en haut de `simulation/crowd.py` et de `backend/scheduler.py` : ~46 000 s
 shuttles SWK de 110 places toutes les 3 min, lignes renforcées toutes les 3 à 8 min, bouchons jusqu'à x2,3 au pic,
 avec Betze-Takt 10 % à pied, 30 % de Bleib-Bonus et 25 % de fans « egal » envoyés vers l'arrêt le moins chargé.
 Résultat : attente moyenne ~32 min → ~20 min, pic 7 300 → 4 000 personnes qui attendent.
+Avec en plus la voie réservée aux navettes : ~7 min. Ancienne simulation (6 000 fans, 3 arrêts) avec test de
+robustesse : `simulation/simulate.py` et `simulation/resultats.md`. Betze-Takt seul ne réduit pas les bouchons
+(les voitures saturent la route) ; le gain vient de l'étalement des départs, de la priorité et de la voie réservée.
 **Ce sont des hypothèses de démonstration, pas des mesures** : à dire au jury.

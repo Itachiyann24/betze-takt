@@ -60,8 +60,9 @@ def _walk_spread(walk: int) -> list[tuple[int, float]]:
     return [(d, 1.0 / n) for d in range(lo, hi + 1)]
 
 
-def simulate(with_betze: bool, bus_fans: int = BUS_FANS, seed: int | None = 7) -> dict:
-    """Renvoie {"minutes": [...], "stops": {id: {"waiting": [...], "boardings": [...]}}, "summary": {...}}."""
+def simulate(with_betze: bool, bus_fans: int = BUS_FANS, seed: int | None = 7, bus_lane: bool = False) -> dict:
+    """bus_lane = voie réservée aux navettes : les bus ne restent plus dans les bouchons.
+    Renvoie {"minutes": [...], "stops": {id: {"waiting": [...], "boardings": [...]}}, "summary": {...}}."""
     rng = random.Random(seed)
     leave = _leave_curve(with_betze)
     # flux total qui quitte le stade (sert à estimer les bouchons)
@@ -84,7 +85,7 @@ def simulate(with_betze: bool, bus_fans: int = BUS_FANS, seed: int | None = 7) -
         waiting, boardings = [], []
         for t in range(MINUTES):
             recent = sum(flow[max(0, t - 15):t + 1])
-            load = min(1.0, recent / (PEAK_FLOW * bus_fans))
+            load = 0.0 if bus_lane else min(1.0, recent / (PEAK_FLOW * bus_fans))
             cong = 1.0 + (CONGESTION * load if s["kind"] != "Linienbus" or s["via_kant"] else CONGESTION * load * 0.5)
             cap = s["seats"] / s["headway"] / cong
             q += arrivals[t]
@@ -111,7 +112,8 @@ def simulate(with_betze: bool, bus_fans: int = BUS_FANS, seed: int | None = 7) -
 
 
 if __name__ == "__main__":
-    for label, mode in (("OHNE Betze-Takt", False), ("MIT Betze-Takt", True)):
-        s = simulate(mode)["summary"]
+    for label, mode, lane in (("OHNE Betze-Takt", False, False), ("MIT Betze-Takt", True, False),
+                              ("MIT + Busspur", True, True)):
+        s = simulate(mode, bus_lane=lane)["summary"]
         print(f"{label:16s} Ø Wartezeit {s['avg_wait_min']:5.1f} min · Spitze {s['peak_waiting']:5d} Wartende "
               f"(Minute {s['peak_minute']}) · leer nach {s['cleared_minute']} min · {s['bus_fans']} Fans im Bus")

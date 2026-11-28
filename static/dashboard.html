@@ -179,6 +179,7 @@
     </div>
     <div id="controls">
       <div class="toggle"><span data-t="t_kant">Kantstraße gesperrt</span> <button id="t-kant" onclick="toggle('kantstrasse_closed')"></button></div>
+      <div class="toggle"><span data-t="t_lane">Busspur für Shuttles (Polizei / Stadt)</span> <button id="t-lane" onclick="toggle('bus_lane')"></button></div>
       <div class="toggle"><span data-t="t_info">Nur-Info-Modus (keine Abfahrten vergeben)</span> <button id="t-info" onclick="toggle('info_only')"></button></div>
       <p class="sub" data-t="t_stops">Haltestelle sperren / öffnen:</p>
       <div class="stopgrid" id="stopgrid"></div>
@@ -202,7 +203,7 @@ const T = {
         sub_stops:"Wartende pro Haltestelle seit Abpfiff (gleiche Skala für alle Kacheln).",
         h_map:"Karte", h_slots:"Vergebene Abfahrten", sub_slots:"Fans pro 5 Minuten nach Art der Abfahrt.",
         h_police:"Polizei-Steuerung", key_needed:"Geschützt. Polizei-Schlüssel eingeben (oder den Polizei-QR-Code scannen).",
-        t_kant:"Kantstraße gesperrt", t_info:"Nur-Info-Modus (keine Abfahrten vergeben)", t_stops:"Haltestelle sperren / öffnen:",
+        t_kant:"Kantstraße gesperrt", t_lane:"Busspur für Shuttles (Polizei / Stadt)", t_info:"Nur-Info-Modus (keine Abfahrten vergeben)", t_stops:"Haltestelle sperren / öffnen:",
         demo:"Demo neu starten, Tempo:", reset:"Neustart", confirm_reset:"Demo wirklich neu starten? Die Live-Daten beginnen von vorn.",
         yes:"Ja", no:"Nein", live:"Heute live", ref:"Ohne Betze-Takt (Simulation)", fc:"Mit Betze-Takt (Simulation)",
         minute:"Minute nach Abpfiff", fans:"Fans", waiting:"Wartende",
@@ -210,11 +211,12 @@ const T = {
         lv_green:"Frei", lv_orange:"Voll", lv_red:"Überlastet", lv_closed:"Gesperrt",
         wait:"Wartezeit", travel:"Fahrt", detour:"Umleitung", reports:"Meldungen", per_h:"/h",
         reco_extra:"{n} zusätzliche(n) Bus(se) zu {name} schicken", reco_move:"Nächste Fans von {from} nach {to} ({name}) lenken",
+        reco_lane:"Busspur für Shuttles freigeben (−{m} Min. pro Fahrt)",
         none:"Alles ruhig – keine Maßnahme nötig.",
         clock:"Minute {m}", clock_info:"Uhr {c} · Abpfiff {w} · Tempo x{s}",
         updated:"Aktualisiert {t}", lost:"⚠ Verbindung verloren – neuer Versuch in 3 s", connecting:"Verbinde…",
         post_err:"Befehl nicht gesendet. Verbindung oder Schlüssel prüfen.", key_bad:"Schlüssel falsch.",
-        ev_kantstrasse_closed:"Kantstraße gesperrt: {v}", ev_info_only:"Nur-Info-Modus: {v}", ev_close_stop:"Haltestelle {v} gesperrt", ev_open_stop:"Haltestelle {v} geöffnet",
+        ev_kantstrasse_closed:"Kantstraße gesperrt: {v}", ev_bus_lane:"Busspur: {v}", ev_info_only:"Nur-Info-Modus: {v}", ev_close_stop:"Haltestelle {v} gesperrt", ev_open_stop:"Haltestelle {v} geöffnet",
         True:"ja", False:"nein", locale:"de-DE" },
   en: { subtitle:"Live view · Police · City · SWK", k_wait:"Fans waiting", k_avg:"Avg wait (weighted)",
         k_prio:"Priority seats (train, reduced mobility)", k_stay:"Stay bonus taken",
@@ -223,7 +225,7 @@ const T = {
         sub_stops:"People waiting per stop since the final whistle (same scale on every tile).",
         h_map:"Map", h_slots:"Departures handed out", sub_slots:"Fans per 5 minutes by type of departure.",
         h_police:"Police controls", key_needed:"Protected. Enter the police key (or scan the police QR code).",
-        t_kant:"Kantstraße closed", t_info:"Information-only mode (no departures handed out)", t_stops:"Close / open a stop:",
+        t_kant:"Kantstraße closed", t_lane:"Reserved shuttle lane (police / city)", t_info:"Information-only mode (no departures handed out)", t_stops:"Close / open a stop:",
         demo:"Restart demo, speed:", reset:"Restart", confirm_reset:"Really restart the demo? Live data starts over.",
         yes:"Yes", no:"No", live:"Today live", ref:"Without Betze-Takt (simulation)", fc:"With Betze-Takt (simulation)",
         minute:"Minute after final whistle", fans:"Fans", waiting:"Waiting",
@@ -231,11 +233,12 @@ const T = {
         lv_green:"Flowing", lv_orange:"Busy", lv_red:"Overloaded", lv_closed:"Closed",
         wait:"wait", travel:"ride", detour:"detour", reports:"reports", per_h:"/h",
         reco_extra:"Send {n} extra bus(es) to {name}", reco_move:"Direct the next fans from {from} to {to} ({name})",
+        reco_lane:"Open the reserved shuttle lane (−{m} min per trip)",
         none:"All calm – no action needed.",
         clock:"Minute {m}", clock_info:"Time {c} · final whistle {w} · speed x{s}",
         updated:"Updated {t}", lost:"⚠ Connection lost – retrying in 3 s", connecting:"Connecting…",
         post_err:"Command not sent. Check the connection or the key.", key_bad:"Wrong key.",
-        ev_kantstrasse_closed:"Kantstraße closed: {v}", ev_info_only:"Information-only mode: {v}", ev_close_stop:"Stop {v} closed", ev_open_stop:"Stop {v} opened",
+        ev_kantstrasse_closed:"Kantstraße closed: {v}", ev_bus_lane:"Shuttle lane: {v}", ev_info_only:"Information-only mode: {v}", ev_close_stop:"Stop {v} closed", ev_open_stop:"Stop {v} opened",
         True:"yes", False:"no", locale:"en-GB" }
 };
 const LEVEL_COLOR = { green:"#0ca30c", orange:"#fab219", red:"#d03b3b", closed:"#7A6E6A" };
@@ -394,9 +397,10 @@ function renderMap() {
 function renderRecos() {
   if (!dash) return;
   const by = Object.fromEntries(dash.stops.map(s => [s.id, s]));
-  const items = (dash.actions || []).map(a => a.type === "extra_shuttles"
-    ? tr("reco_extra", { n: a.count, name: `${a.stop} · ${by[a.stop].name}` })
-    : tr("reco_move", { from: a.from, to: a.to, name: by[a.to].name }));
+  const items = (dash.actions || []).map(a =>
+    a.type === "extra_shuttles" ? tr("reco_extra", { n: a.count, name: `${a.stop} · ${by[a.stop].name}` })
+    : a.type === "redirect" ? tr("reco_move", { from: a.from, to: a.to, name: by[a.to].name })
+    : a.type === "bus_lane" ? tr("reco_lane", { m: a.minutes }) : "").filter(Boolean);
   $("recos").innerHTML = items.length ? items.map(r => `<div class="reco">${esc(r)}</div>`).join("") : `<div class="none">${esc(T[lang].none)}</div>`;
 }
 function setBtn(id, on) { const b = $(id); b.textContent = on ? T[lang].yes : T[lang].no; b.classList.toggle("on", !!on); }
@@ -404,6 +408,7 @@ function renderPolice() {
   if (!dash) return;
   police = dash.police;
   setBtn("t-kant", police.kantstrasse_closed);
+  setBtn("t-lane", police.bus_lane);
   setBtn("t-info", police.info_only);
   $("stopgrid").innerHTML = dash.stops.map(s => {
     const closed = police.closed_stops.includes(s.id);

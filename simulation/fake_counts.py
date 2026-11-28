@@ -6,6 +6,8 @@
 
 Les valeurs suivent la courbe « AVEC Betze-Takt » de simulation/crowd.py, à la minute donnée par
 l'horloge de démo de l'API (GET /api/clock). Le boîtier KL-Notnetz enverra plus tard les mêmes requêtes.
+Si la police active la « voie réservée aux navettes » sur le tableau de bord, les comptages glissent
+en ~20 s vers la courbe « avec voie réservée » : les files fondent.
 Si POLICE_KEY est défini dans .env, il est envoyé pour --reset.
 """
 import json
@@ -57,6 +59,8 @@ def main():
         c = call("/api/reset", {"speed": SPEED})["clock"]
         print(f"Neues Spiel: Abpfiff {c['whistle']}, Tempo x{c['speed']}")
     sim = simulate(with_betze=True, seed=None)
+    sim_lane = simulate(with_betze=True, seed=None, bus_lane=True)
+    lane = 0.0   # 0 = bus dans les bouchons, 1 = voie réservée active (effet progressif)
     print(f"Sende Zählungen an {BASE} (Strg+C zum Beenden)")
     while True:
         try:
@@ -69,12 +73,20 @@ def main():
         if minute >= MINUTES:
             print("Simulation beendet (2 h 30 nach Abpfiff).")
             return
+        try:
+            target = 1.0 if call("/api/dashboard")["police"].get("bus_lane") else 0.0
+        except OSError:
+            target = lane
+        lane += (target - lane) * 0.3
         i = int(minute)
         frac = minute - i
         j = min(i + 1, MINUTES - 1)
         batch = []
         for sid, v in sim["stops"].items():
-            w = v["waiting"][i] * (1 - frac) + v["waiting"][j] * frac
+            vl = sim_lane["stops"][sid]
+            w_jam = v["waiting"][i] * (1 - frac) + v["waiting"][j] * frac
+            w_lane = vl["waiting"][i] * (1 - frac) + vl["waiting"][j] * frac
+            w = w_jam * (1 - lane) + w_lane * lane
             w = max(0, round(w * random.uniform(0.95, 1.05)))
             batch.append({"stop": sid, "waiting": w, "boardings": v["boardings"][i]})
         try:
@@ -83,7 +95,7 @@ def main():
             continue
         total = sum(b["waiting"] for b in batch)
         print(f"{c['clock']}  Minute {minute:6.1f}  Wartende gesamt {total:5d}  "
-              + " ".join(f"{b['stop']}:{b['waiting']}" for b in batch))
+              + " ".join(f"{b['stop']}:{b['waiting']}" for b in batch) + ("  [Busspur]" if target else ""))
         time.sleep(2)
 
 

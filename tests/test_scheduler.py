@@ -1,7 +1,7 @@
 """Unit tests for the slot logic. Run: python -m unittest discover -s tests -v"""
 import unittest
 
-from backend.scheduler import STOPS, State, priority_seats
+from backend.scheduler import KANT_DETOUR_MIN, STOPS, TRAFFIC_DELAY_MIN, State, priority_seats
 
 NOW = 17 * 60 + 20  # 17:20, final whistle
 HBF_STOPS = {s for s, v in STOPS.items() if v["dest"] == "Hbf"}
@@ -111,6 +111,37 @@ class SchedulerTest(unittest.TestCase):
         for _ in range(5):
             self.s.report_crowded("D")
         self.assertEqual([x for x in self.s.dashboard()["stops"] if x["id"] == "D"][0]["level"], "red")
+
+    # --- Ported from Yann's tests on main (#2, #6, #7) ---------------------
+    def test_kantstrasse_closed_adds_detour(self):
+        normal_a, normal_b = self.s.travel_time("A"), self.s.travel_time("B")
+        self.s.kantstrasse_closed = True
+        self.assertEqual(self.s.travel_time("A"), normal_a + KANT_DETOUR_MIN)
+        self.assertEqual(self.s.travel_time("B"), normal_b)   # B avoids Kantstrasse
+
+    def test_group_gets_one_shared_departure(self):
+        r = self.s.assign_slot(group_size=12, now=NOW)
+        self.assertEqual(r["group_size"], 12)
+        h, m = map(int, r["departure"].split(":"))
+        normal, _ = self.s.booked[(r["stop"], h * 60 + m)]
+        self.assertEqual(normal, 12)
+
+    def test_priority_seats_are_kept_free_for_priority_fans(self):
+        for _ in range(300):
+            self.s.assign_slot(group_size=4, now=NOW)
+        r = self.s.assign_slot(train_time="18:12", now=NOW)
+        self.assertEqual(r["status"], "train_ok")
+
+    def test_bus_lane_removes_traffic_delay(self):
+        stuck = self.s.travel_time("A")
+        self.s.bus_lane = True
+        self.assertEqual(self.s.travel_time("A"), stuck - TRAFFIC_DELAY_MIN)
+
+    def test_crowded_stop_recommends_bus_lane_until_active(self):
+        self.s.set_count("A", waiting=1800)
+        self.assertIn({"type": "bus_lane", "minutes": TRAFFIC_DELAY_MIN}, self.s.dashboard()["actions"])
+        self.s.bus_lane = True
+        self.assertFalse(any(a["type"] == "bus_lane" for a in self.s.dashboard()["actions"]))
 
     def test_dashboard_marks_kantstrasse_detour(self):
         self.s.kantstrasse_closed = True

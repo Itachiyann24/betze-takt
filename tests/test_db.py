@@ -14,6 +14,10 @@ class SimulationTest(unittest.TestCase):
         self.assertLess(mit["avg_wait_min"], ohne["avg_wait_min"])
         self.assertLess(mit["peak_waiting"], ohne["peak_waiting"])
 
+    def test_bus_lane_reduces_waiting_further(self):
+        mit, lane = simulate(True)["summary"], simulate(True, bus_lane=True)["summary"]
+        self.assertLess(lane["avg_wait_min"], mit["avg_wait_min"])
+
     def test_queues_empty_before_the_last_swk_shuttle(self):
         # SWK: last shuttle 1 h 30 after the match -> reference must be (almost) empty by then
         self.assertLessEqual(simulate(False)["summary"]["cleared_minute"], 100)

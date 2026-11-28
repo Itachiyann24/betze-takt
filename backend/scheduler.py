@@ -18,6 +18,7 @@ PRIORITY_SHARE = 0.25    # part des places réservées aux prioritaires (train, 
 TRAIN_BUFFER_MIN = 10    # arriver à la gare au moins 10 min avant le train
 STAY_DELAY_MIN = 30      # durée du Bleib-Bonus
 KANT_DETOUR_MIN = 8      # détour si la Kantstraße est fermée
+TRAFFIC_DELAY_MIN = 10   # retard des bus dans les bouchons d'après-match (sauf voie réservée)
 HORIZON_MIN = 150        # on planifie les départs sur 2 h 30 (dernier shuttle SWK : 1 h 30 après le match)
 BUSY_WAIT_MIN = 10       # attente estimée >= 10 min : arrêt « voll » (orange)
 FULL_WAIT_MIN = 25       # attente estimée >= 25 min : arrêt « überlastet » (rouge)
@@ -124,6 +125,7 @@ def priority_seats(stop: str) -> int:
 @dataclass
 class State:
     kantstrasse_closed: bool = False
+    bus_lane: bool = False   # voie réservée aux navettes (décision police / ville)
     info_only: bool = False
     closed_stops: set[str] = field(default_factory=set)
     waiting: dict[str, int] = field(default_factory=lambda: {s: 0 for s in STOPS})
@@ -136,6 +138,8 @@ class State:
     # ------------------------------------------------------------------
     def travel_time(self, stop: str) -> int:
         t = STOPS[stop]["travel"]
+        if not self.bus_lane:
+            t += TRAFFIC_DELAY_MIN
         if self.kantstrasse_closed and STOPS[stop]["via_kant"]:
             t += KANT_DETOUR_MIN
         return t
@@ -292,6 +296,7 @@ class State:
         now = time.time()
         self.reports = [r for r in self.reports if now - r[0] < REPORT_WINDOW_S]
         labels = {"closed": "Von Polizei gesperrt", "red": "Überlastet", "orange": "Voll", "green": "Frei"}
+        any_red = False
         stops = []
         actions = []           # données brutes : le tableau de bord les traduit (DE / EN)
         recommendations = []   # même chose en texte allemand (pour l'API / les logs)
@@ -300,6 +305,7 @@ class State:
             reports = sum(1 for _, r in self.reports if r == s)
             level = self.level(s, reports)
             if level == "red":
+                any_red = True
                 # assez de bus pour ramener l'attente sous FULL_WAIT_MIN
                 ok_people = info["seats"] * FULL_WAIT_MIN // info["headway"]
                 extra = max(1, math.ceil((waiting - ok_people) / info["seats"]))
@@ -316,8 +322,11 @@ class State:
                 "source": info["source"], "capacity_per_hour": capacity_per_hour(s),
                 "waiting": waiting, "boardings": self.boardings.get(s, 0),
                 "reports": reports, "est_wait_min": self.est_wait(s), "level": level, "label": labels[level],
-                "travel_min": self.travel_time(s), "detour": self.travel_time(s) > info["travel"],
+                "travel_min": self.travel_time(s), "detour": self.kantstrasse_closed and info["via_kant"],
             })
+        if any_red and not self.bus_lane:
+            actions.append({"type": "bus_lane", "minutes": TRAFFIC_DELAY_MIN})
+            recommendations.append(f"Busspur für Shuttles freigeben (−{TRAFFIC_DELAY_MIN} Min. pro Fahrt)")
         open_ = [x for x in stops if x["level"] != "closed"] or stops
         total_wait = sum(x["waiting"] for x in stops)
         # attente moyenne pondérée par le nombre de personnes qui attendent
@@ -335,6 +344,7 @@ class State:
             },
             "police": {
                 "kantstrasse_closed": self.kantstrasse_closed,
+                "bus_lane": self.bus_lane,
                 "info_only": self.info_only,
                 "closed_stops": sorted(self.closed_stops),
             },
