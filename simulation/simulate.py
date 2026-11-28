@@ -101,6 +101,10 @@ def write_summary(base, bt, robust, lane):
     lines = [
         "# Résultats de la simulation (hypothèses, pas des mesures)",
         "",
+        "> **Ancien modèle simplifié (6 000 fans, 3 arrêts).** Les chiffres de la présentation viennent de",
+        "> `python -m simulation.crowd` (10 arrêts, ~11 000 fans en bus) : 32 → 20 min d'attente moyenne,",
+        "> ~7 min avec la voie réservée. Les conclusions et les limites ci-dessous restent valables.",
+        "",
         "Généré par `python3 simulation/simulate.py`.",
         "",
         "| Indicateur | Sans Betze-Takt | Avec Betze-Takt | Avec + voie réservée |",

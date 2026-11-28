@@ -55,10 +55,10 @@ le pic (minute 25 à 50 après le coup de sifflet) arrive environ 1 min 15 aprè
 | 0:45 | Yvan | Sur son téléphone : train à 18:12 → créneau prioritaire | « Du erreichst deinen Zug » |
 | 1:00 | Yann | Lance `python simulation/fake_counts.py https://xxxx.ngrok-free.app --reset --speed 20` | Les files montent, la courbe live démarre |
 | 1:15 | Yann | Explique les 3 choix : partir maintenant, Bleib-Bonus, à pied | Page fan |
-| 1:40 | Yann | **A Kantstraße** et **J Hauptbahnhof** passent au **rouge** | Alerte + recommandations |
+| 1:40 | Yann | Les premiers arrêts passent au **rouge** (D, puis A, F, I, J) | Alerte + recommandation « Busspur » |
 | 1:55 | Yann | Clique **Busspur für Shuttles** (rôle de la police) | Bouton « Ja », entrée dans le journal |
 | 2:10 | Yann | Les files fondent, la courbe live passe sous les deux simulations | Graphique « Wartende über die Zeit » |
-| 2:30 | Yann | Chiffres de la simulation (`simulation/resultats.md`, `python -m simulation.crowd`) + **limites** | Diapositive |
+| 2:30 | Yann | Chiffres de la simulation (`python -m simulation.crowd` : 32 → 20 min, 7 min avec voie réservée) + **limites** | Diapositive |
 
 Phrases clés : « mêmes navettes, un tiers d'attente en moins » ; « l'application ne règle pas les voitures,
 elle donne à la police les chiffres pour ouvrir la voie réservée » ; « ce sont des hypothèses, pas des mesures ».
