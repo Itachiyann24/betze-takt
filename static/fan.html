@@ -196,6 +196,8 @@
   .stat { border-top:3px solid #fff; padding-top:10px; }
   .stat .n { font-family:var(--display); font-size:52px; line-height:1; }
   .stat .t { font-size:14px; opacity:.9; }
+  .stat.live { border-top-color:#ff4a4a; }
+  .stat.live .t::before { content:"● "; color:#ff4a4a; }
   .note { font-size:12px; opacity:.75; margin-top:14px; }
   footer { padding:34px 0 50px; font-size:13px; color:var(--soft); text-align:center; line-height:1.6; }
   footer a { color:var(--ink); }
@@ -357,7 +359,8 @@
     <div class="stats">
       <div class="stat reveal"><div class="n" data-count="0" id="st-ohne">–</div><div class="t" data-t="st_ohne">Wartende in der Spitze ohne Betze-Takt</div></div>
       <div class="stat reveal"><div class="n" data-count="0" id="st-mit">–</div><div class="t" data-t="st_mit">Wartende in der Spitze mit Betze-Takt</div></div>
-      <div class="stat reveal"><div class="n" id="st-stops">10</div><div class="t" data-t="st_stops">Haltestellen rund um den Betze</div></div>
+      <div class="stat reveal live"><div class="n" id="st-now">–</div><div class="t" data-t="st_now">Wartende jetzt (live, 10 Haltestellen)</div></div>
+      <div class="stat reveal live"><div class="n" id="st-peak">–</div><div class="t" data-t="st_peak">Spitze heute (live)</div></div>
     </div>
     <p class="note" data-t="st_note">Simulation mit offengelegten Annahmen (≈ 11.000 Fans im Bus), keine Messung.</p>
   </div>
@@ -404,7 +407,8 @@ const T = {
         crowded:"Haltestelle überfüllt melden", again:"← Zurück", arrival:"Ankunft", people:"Personen",
         stop:"Haltestelle", walk_to:"{m} Min. zu Fuß zur Haltestelle", error:"Verbindung fehlgeschlagen. Bitte erneut versuchen.",
         quote:"Wer einen Zug hat, fährt zuerst. Wer Zeit hat, bleibt mit Bonus.",
-        st_ohne:"Wartende in der Spitze ohne Betze-Takt", st_mit:"Wartende in der Spitze mit Betze-Takt", st_stops:"Haltestellen rund um den Betze",
+        st_ohne:"Wartende in der Spitze ohne Betze-Takt", st_mit:"Wartende in der Spitze mit Betze-Takt", st_now:"Wartende jetzt (live, 10 Haltestellen)", st_peak:"Spitze heute (live)",
+        booked:"{n} per App gebucht · nächste Abfahrt {d}", app_here:"davon {n} per App",
         st_note:"Simulation mit offengelegten Annahmen (≈ 11.000 Fans im Bus), keine Messung.",
         footer:"Betze-Takt · 42-Hackathon Kaiserslautern · Keine App, kein Konto, keine persönlichen Daten.", photos:"Fotos:", locale:"de-DE" },
   en: { tag:"After the match · Betze", tagline:"Same buses, less traffic – everyone home faster.", cta:"My departure →", scroll:"Scroll",
@@ -440,7 +444,8 @@ const T = {
         crowded:"Report crowded stop", again:"← Back", arrival:"Arrival", people:"people",
         stop:"Stop", walk_to:"{m} min walk to the stop", error:"Connection failed. Please try again.",
         quote:"If you have a train, you go first. If you have time, you stay with a bonus.",
-        st_ohne:"Peak number waiting without Betze-Takt", st_mit:"Peak number waiting with Betze-Takt", st_stops:"Stops around the Betze",
+        st_ohne:"Peak number waiting without Betze-Takt", st_mit:"Peak number waiting with Betze-Takt", st_now:"Waiting now (live, 10 stops)", st_peak:"Today's peak (live)",
+        booked:"{n} booked via app · next departure {d}", app_here:"{n} of them via app",
         st_note:"Simulation with published assumptions (≈ 11,000 fans by bus), not a measurement.",
         footer:"Betze-Takt · 42 Hackathon Kaiserslautern · No app, no account, no personal data.", photos:"Photos:", locale:"en-GB" }
 };
@@ -633,6 +638,7 @@ function newSlot() { restart(); getSlot(); }
 
 function renderLive() {
   renderTicketLive();
+  renderBandLive();
   if (!live) { $("live-chip-text").textContent = T[lang].live_off; return; }
   const loc = T[lang].locale;
   $("live-chip-text").textContent = tr("live", { n: live.kpi.waiting.toLocaleString(loc), w: live.kpi.avg_wait_min });
@@ -641,11 +647,12 @@ function renderLive() {
   $("stopinfo").innerHTML = s
     ? `<div><b>${s.id} · ${esc(s.name)}</b><small>${esc(s.line)} ${esc(T[lang].to)} ${esc(s.dest)} · ${s.walk_min} ${esc(T[lang].walk)}</small></div>
        <div style="text-align:right"><span class="badge ${s.level}">${esc(T[lang]["lv_" + s.level])}</span>
-       <small>${s.waiting.toLocaleString(loc)} ${esc(T[lang].waiting)} · ${esc(tr("wait_est", { w: s.est_wait_min }))}</small></div>`
+       <small>${s.waiting.toLocaleString(loc)} ${esc(T[lang].waiting)}${s.waiting_app ? " · " + esc(tr("app_here", { n: s.waiting_app })) : ""} · ${esc(tr("wait_est", { w: s.est_wait_min }))}</small>
+       ${s.booked ? `<small>🎫 ${esc(tr("booked", { n: s.booked, d: s.next_departure }))}</small>` : ""}</div>`
     : `<small>${esc(T[lang].map_pick)}</small>`;
   const sorted = [...live.stops].sort((a, b) => a.est_wait_min - b.est_wait_min);
   $("stoplist").innerHTML = sorted.map(s => `<button class="chip${selected === s.id ? " sel" : ""}" onclick="selectStop('${s.id}')">
-      <span class="w">${s.est_wait_min} min</span>${s.id} · ${esc(s.name)}</button>`).join("");
+      <span class="w">${s.est_wait_min} min</span>${s.id} · ${esc(s.name)}<br><small>${s.waiting.toLocaleString(loc)} ${esc(T[lang].waiting)}${s.booked ? " · 🎫 " + s.booked : ""}</small></button>`).join("");
   const items = live.stops.map(s => `<span class="item"><span class="sw" style="background:${LEVEL_COLOR[s.level]}"></span>${s.id} ${esc(s.name)} · ${s.est_wait_min} min</span>`).join("");
   $("ticker").innerHTML = items + items;   // twice for a seamless loop
 }
@@ -659,13 +666,27 @@ async function loadLive() {
   renderLive();
 }
 
-// counters in the quote band (simulation peaks from the database)
-async function loadStats() {
+// counters in the quote band: simulation peaks + today's live figures (same database as the dashboard)
+let livePeak = 0;
+async function loadLivePeak() {
   try {
     const h = await (await fetch("/api/history")).json();
-    $("st-ohne").dataset.count = Math.max(...h.reference.total);
-    $("st-mit").dataset.count = Math.max(...h.forecast.total);
-  } catch (e) { return; }
+    livePeak = Math.max(0, ...h.live.total);
+    renderBandLive();
+    return h;
+  } catch (e) { return null; }
+}
+function renderBandLive() {
+  if (!live) return;
+  const loc = T[lang].locale;
+  $("st-now").textContent = live.kpi.waiting.toLocaleString(loc);
+  $("st-peak").textContent = Math.max(livePeak, live.kpi.waiting).toLocaleString(loc);
+}
+async function loadStats() {
+  const h = await loadLivePeak();
+  if (!h || !h.reference) return;
+  $("st-ohne").dataset.count = Math.max(...h.reference.total);
+  $("st-mit").dataset.count = Math.max(...h.forecast.total);
   const io = new IntersectionObserver(entries => entries.forEach(en => {
     if (!en.isIntersecting) return;
     const el = en.target, to = +el.dataset.count, t0 = performance.now();
@@ -764,7 +785,7 @@ let saved = "de";
 try { saved = localStorage.getItem("betze-lang") || "de"; } catch (e) {}
 setLang(saved);
 loadLive(); setInterval(loadLive, 5000);
-loadStats();
+loadStats(); setInterval(loadLivePeak, 30000);   // live peak from the history every 30 s
 requestAnimationFrame(frame);
 </script>
 </body>
