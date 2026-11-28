@@ -1,0 +1,10 @@
+#!/bin/sh
+# Blocks direct pushes to main: changes go through a pull request.
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "Push to main is blocked. Create a branch and open a pull request." >&2
+    exit 1
+  fi
+done
+python3 -m unittest discover -s tests -q || { echo "Tests fail: push cancelled." >&2; exit 1; }
+exit 0
