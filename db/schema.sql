@@ -5,7 +5,7 @@
 --   sqlite3 betze_takt.db < db/queries.sql
 --
 -- user_version = version du schéma : si elle change, l'API recrée la base (données de démo).
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 PRAGMA foreign_keys = ON;
 
 -- Les 10 arrêts autour du Fritz-Walter-Stadion
@@ -68,7 +68,9 @@ CREATE TABLE IF NOT EXISTS slots (
     status     TEXT NOT NULL,               -- now, stay, walk, priority, train_ok, train_risk, full, info_only
     stop_id    TEXT REFERENCES stops(id),
     departure  TEXT,
-    group_size INTEGER NOT NULL CHECK (group_size BETWEEN 1 AND 20)
+    group_size INTEGER NOT NULL CHECK (group_size BETWEEN 1 AND 20),
+    wait_from  REAL,                        -- minutes depuis le coup de sifflet : le fan arrive à l'arrêt
+    wait_until REAL                         -- minutes depuis le coup de sifflet : son bus part
 );
 CREATE INDEX IF NOT EXISTS idx_slots_match_minute ON slots (match_id, minute);
 

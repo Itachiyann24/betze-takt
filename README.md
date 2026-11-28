@@ -85,6 +85,16 @@ tools/admin.py          Comptes admin : python -m tools.admin add|list|remove <n
 backend/auth.py         Mots de passe (PBKDF2) et sessions
 ```
 
+## Une seule logique pour toutes les pages
+
+- Page fan, carte, liste, bandeau, tableau de bord et graphiques lisent **les mêmes données** (`/api/dashboard`, `/api/history`)
+  sur **la même horloge de match** (« Neustart » + vitesse dans le tableau de bord).
+- **Foule intégrée** : sans capteur ni `fake_counts.py` (par ex. sur Render), le serveur calcule lui-même les personnes
+  qui attendent à chaque arrêt avec le modèle de `simulation/crowd.py`. La voie réservée et les arrêts fermés en tiennent
+  compte, et chaque minute est enregistrée pour les graphiques. Dès que de vrais comptages arrivent (`POST /api/count(s)`),
+  ils remplacent le modèle. `DEMO_CROWD=0` dans `.env` pour le désactiver.
+- Les fans inscrits par l'appli s'ajoutent toujours aux comptages (de leur arrivée à l'arrêt jusqu'au départ du bus).
+
 ## Accès au tableau de bord
 
 - Par défaut, la police ouvre `/dashboard` **sans se connecter** (commandes comprises). Le journal note « Polizei ».
