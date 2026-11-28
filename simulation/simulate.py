@@ -41,11 +41,11 @@ def arrivals(n, start=0, mean=MEAN_LEAVE, rng=None):
     return np.floor(start + rng.exponential(mean, n)).astype(int)
 
 
-def simulate(betze_takt: bool, rng):
+def simulate(betze_takt: bool, rng, share_stay: float = SHARE_STAY):
     n = FANS_SHUTTLE
     if betze_takt:
         n_walk = int(n * SHARE_WALK)
-        n_stay = int(n * SHARE_STAY)
+        n_stay = int(n * share_stay)
         n_now = n - n_walk - n_stay
         arr = np.concatenate([arrivals(n_now, 0, rng=rng),
                               rng.integers(30, 46, n_stay)])
@@ -64,7 +64,7 @@ def simulate(betze_takt: bool, rng):
 
     queue = []                                # (minute d'arrivée, prioritaire)
     pending = sorted(zip(arr, prio), key=lambda x: x[0])
-    waits, queue_len = [], np.zeros(SIM_MINUTES)
+    waits, prio_waits, queue_len = [], [], np.zeros(SIM_MINUTES)
     bus_free_at = np.zeros(FLEET)
     stuck_minutes = 0.0
     i = 0
@@ -79,16 +79,59 @@ def simulate(betze_takt: bool, rng):
                 queue.sort(key=lambda x: (not x[1], x[0]))
                 boarding, queue = queue[:SEATS], queue[SEATS:]
                 waits += [t - a for a, _ in boarding]
+                prio_waits += [t - a for a, p in boarding if p]
                 bus_free_at[b] = t + rt
                 stuck_minutes += rt - BASE_ROUND_TRIP
         queue_len[t] = len(queue)
     waits = np.array(waits)
     return {
         "waits": waits, "queue": queue_len, "walk": n_walk,
+        "prio_avg": float(np.mean(prio_waits)) if prio_waits else None,
         "avg": waits.mean(), "p90": np.percentile(waits, 90), "max": waits.max(),
         "over30": (waits > 30).mean() * 100, "stuck": stuck_minutes,
         "last": int(np.nonzero(queue_len)[0].max()) if queue_len.any() else 0,
     }
+
+
+def write_summary(base, bt, robust):
+    """Écrit simulation/resultats.md : chiffres clés à reprendre sur les diapositives."""
+    gain = (1 - bt["avg"] / base["avg"]) * 100
+    lines = [
+        "# Résultats de la simulation (hypothèses, pas des mesures)",
+        "",
+        "Généré par `python3 simulation/simulate.py`.",
+        "",
+        "| Indicateur | Sans Betze-Takt | Avec Betze-Takt |",
+        "|---|---|---|",
+        f"| Attente moyenne à l'arrêt | {base['avg']:.0f} min | {bt['avg']:.0f} min (−{gain:.0f} %) |",
+        f"| 90 % des fans attendent moins de | {base['p90']:.0f} min | {bt['p90']:.0f} min |",
+        f"| Attente maximale | {base['max']:.0f} min | {bt['max']:.0f} min |",
+        f"| Fans qui attendent plus de 30 min | {base['over30']:.0f} % | {bt['over30']:.0f} % |",
+        f"| Attente des prioritaires (train, mobilité réduite) | {base['avg']:.0f} min | {bt['prio_avg']:.0f} min |",
+        f"| Places libérées (fans à pied) | 0 | {bt['walk']} |",
+        "",
+        "## Robustesse : et si moins de fans prennent le Bleib-Bonus ?",
+        "",
+        "| Bleib-Bonus | Attente moyenne | Plus de 30 min |",
+        "|---|---|---|",
+        f"| Sans Betze-Takt | {base['avg']:.0f} min | {base['over30']:.0f} % |",
+    ]
+    lines += [f"| {share:.0%} | {r['avg']:.0f} min | {r['over30']:.0f} % |" for share, r in robust]
+    lines += [
+        "",
+        "## Hypothèses principales",
+        "",
+        f"1. {FANS_SHUTTLE} fans rentrent en navette, avec {FLEET} navettes de {SEATS} places.",
+        f"2. Aller-retour de {BASE_ROUND_TRIP} min sans bouchon, jusqu'à +{CONGESTION_FACTOR:.0%} au pic de circulation.",
+        f"3. Avec Betze-Takt : {SHARE_WALK:.0%} descendent à pied, {SHARE_STAY:.0%} prennent le Bleib-Bonus "
+        f"(départ 30 à 45 min plus tard), {SHARE_PRIORITY:.0%} sont prioritaires.",
+        f"4. Les fans arrivent à l'arrêt en moyenne {MEAN_LEAVE} min après le coup de sifflet ; "
+        f"{OTHER_TRAFFIC} autres spectateurs partent en même temps (voiture, à pied).",
+        "",
+        "L'attente est mesurée à l'arrêt : les 30 min du Bleib-Bonus passées au stade ne sont pas comptées.",
+        "",
+    ]
+    (OUT / "resultats.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():
@@ -102,7 +145,18 @@ def main():
     print(f"Part attendant > 30 min     {base['over30']:5.0f} %   {bt['over30']:5.0f} %")
     print(f"File vidée après (min)      {base['last']:6d}    {bt['last']:6d}")
     print(f"Fans à pied (places libérées)          {bt['walk']}")
+    print(f"Attente des prioritaires    {base['avg']:6.1f}    {bt['prio_avg']:6.1f}  (train, mobilité réduite)")
+
+    # Test de robustesse : moins de fans acceptent le Bleib-Bonus
+    print("\nRobustesse (part de Bleib-Bonus) :   attente moy.   > 30 min")
+    print(f"  sans Betze-Takt                    {base['avg']:6.1f}      {base['over30']:4.0f} %")
+    robust = []
+    for share in (0.30, 0.15, 0.0):
+        r = simulate(True, np.random.default_rng(SEED), share_stay=share)
+        robust.append((share, r))
+        print(f"  avec, Bleib-Bonus {share:4.0%}             {r['avg']:6.1f}      {r['over30']:4.0f} %")
     print("\n⚠️  Résultats issus d'hypothèses (voir le haut du fichier), pas de mesures réelles.")
+    write_summary(base, bt, robust)
 
     t = np.arange(SIM_MINUTES)
     plt.figure(figsize=(10, 5))
@@ -125,6 +179,7 @@ def main():
     plt.legend(); plt.grid(alpha=.3); plt.tight_layout()
     plt.savefig(OUT / "attente.png", dpi=150)
     print(f"\nGraphiques : {OUT / 'file.png'} et {OUT / 'attente.png'}")
+    print(f"Chiffres pour les diapositives : {OUT / 'resultats.md'}")
 
 
 if __name__ == "__main__":
